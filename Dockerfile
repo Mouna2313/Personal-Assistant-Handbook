@@ -18,7 +18,7 @@ COPY --from=build /app/backend/node_modules ./node_modules
 COPY --from=build /app/backend/dist ./dist
 COPY --from=build /app/backend/prisma ./prisma
 COPY backend/package.json ./
-COPY frontend/ /app/frontend/
+COPY legacy-frontend/ /app/legacy-frontend/
 USER node
 EXPOSE 4000
 # Apply any new database migrations, then start. The host sets PORT.

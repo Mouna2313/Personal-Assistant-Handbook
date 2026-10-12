@@ -25,6 +25,21 @@ model User {
   documents Document[]
   files     StoredFile[]
   tokens    AuthToken[]
+  weights   WeightEntry[]
+}
+
+/// One weigh-in per user per calendar day.
+model WeightEntry {
+  id        String   @id @default(cuid())
+  userId    String
+  date      DateTime @db.Date
+  kg        Decimal  @db.Decimal(5, 2)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
 }
 
 /// A one-time link sent by email: "reset" to choose a new password, "verify" to confirm the address.

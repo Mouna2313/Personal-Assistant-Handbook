@@ -2,9 +2,29 @@
 
 A private daily log for food, activity, sleep, self care, reading, cycle, medicines and body measurements.
 
-- **backend/**: NestJS API with Prisma and PostgreSQL. Handles Google sign-in, each user's records and photo uploads, and serves the screens.
-- **frontend/**: the app's screens as plain HTML, CSS and JavaScript. No build step.
-- **docker-compose.yml**: the local PostgreSQL database.
+- **backend/**: NestJS API with Prisma and PostgreSQL. Sign-in, each user's data and photos.
+- **frontend/**: the new app, built with Next.js, TypeScript and Tailwind CSS.
+- **legacy-frontend/**: the original screens as plain HTML, CSS and JavaScript, served by the backend. They stay until every section has moved to the new app.
+- **docker-compose.yml**: the local PostgreSQL database and mail catcher.
+
+## Moving to the new app
+
+The app is being rebuilt one section at a time. Each section gets its own database tables, typed API endpoints and React screens.
+
+| Section | New app (`frontend/`) | Original app (`legacy-frontend/`) |
+|---|---|---|
+| Sign-in, layout, themes | Done | Done |
+| Body and weight | Weigh-ins done; measurements to do | Done |
+| Food, Activity, Sleep, Self care, Books, Cycle, Medicines, Screen time, Progress, Plan | To do | Done |
+
+The original app stores each section as JSON records (`Document` table). The new app uses one table per kind of record, such as `WeightEntry`. Existing data moves across in a final migration once all sections are rebuilt.
+
+How a section is laid out in the new app, using weight as the example:
+
+- `backend/src/weight/`: module, controller, service and DTOs.
+- `backend/prisma/schema.prisma`: the `WeightEntry` model.
+- `frontend/src/features/weight/`: the data hooks and the chart.
+- `frontend/src/app/(app)/body/page.tsx`: the screen.
 
 ## Run it locally
 
@@ -14,17 +34,24 @@ You need Node 20 or newer and Docker Desktop.
 # 1. Start the database (port 5433) and the mail catcher (http://localhost:8026)
 docker compose up -d
 
-# 2. Set up the backend
+# 2. Set up and start the backend (port 4000)
 cd backend
 cp .env.example .env        # then edit .env, see below
 npm install
 npx prisma migrate dev      # creates the tables
-
-# 3. Start the app
 npm run start:dev
+
+# 3. In a second terminal, start the new app (port 3000)
+cd frontend
+cp .env.example .env.local
+npm install
+npm run dev
 ```
 
-Open http://localhost:4000.
+- New app: http://localhost:3000
+- Original app: http://localhost:4000
+
+The new app passes every `/api` request through to the backend (see `frontend/next.config.ts`), so the browser only talks to one address and the sign-in cookie works without extra setup.
 
 ## Settings (`backend/.env`)
 
