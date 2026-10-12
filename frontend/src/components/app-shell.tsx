@@ -10,29 +10,29 @@ interface Section {
   href: string;
   label: string;
   icon: IconName;
-  /** Built in this app. Sections without it still live in the classic app. */
-  ready?: boolean;
 }
 
 // The order here is the order of the side menu.
 export const SECTIONS: Section[] = [
-  { href: "/", label: "Today", icon: "home", ready: true },
-  { href: "/body", label: "Body and weight", icon: "scale", ready: true },
-  { href: "/food", label: "Food", icon: "food", ready: true },
-  { href: "/activity", label: "Activity", icon: "gym", ready: true },
-  { href: "/sleep", label: "Sleep", icon: "moon", ready: true },
-  { href: "/care", label: "Self care", icon: "heart", ready: true },
-  { href: "/books", label: "Books", icon: "book", ready: true },
+  { href: "/", label: "Today", icon: "home" },
+  { href: "/body", label: "Body and weight", icon: "scale" },
+  { href: "/food", label: "Food", icon: "food" },
+  { href: "/activity", label: "Activity", icon: "gym" },
+  { href: "/sleep", label: "Sleep", icon: "moon" },
+  { href: "/care", label: "Self care", icon: "heart" },
+  { href: "/books", label: "Books", icon: "book" },
   { href: "/cycle", label: "Cycle", icon: "drop" },
   { href: "/medicines", label: "Medicines", icon: "pill" },
-  { href: "/screen-time", label: "Screen time", icon: "phone", ready: true },
+  { href: "/screen-time", label: "Screen time", icon: "phone" },
   { href: "/progress", label: "Progress", icon: "chart" },
-  { href: "/plan", label: "Plan and goals", icon: "target", ready: true },
+  { href: "/plan", label: "Plan and goals", icon: "target" },
 ];
 
 const TABS: Section[] = [
   { href: "/", label: "Today", icon: "home" },
-  { href: "/body", label: "Body", icon: "scale" },
+  { href: "/food", label: "Food", icon: "food" },
+  { href: "/activity", label: "Activity", icon: "gym" },
+  { href: "/care", label: "Care", icon: "heart" },
 ];
 
 function ThemeToggle() {
@@ -91,17 +91,11 @@ function Drawer({ me, open, onClose }: { me: Me; open: boolean; onClose: () => v
         {SECTIONS.map((s) => {
           const active = s.href === "/" ? pathname === "/" : pathname.startsWith(s.href);
           const cls = `flex w-full items-center gap-3 rounded-xl p-3 text-left text-[15px] font-semibold ${active ? "bg-accent-soft text-accent" : "text-ink"}`;
-          return s.ready ? (
+          return (
             <Link key={s.href} href={s.href} onClick={onClose} className={cls} aria-current={active ? "page" : undefined}>
               <Icon name={s.icon} className={`size-5 flex-none ${active ? "" : "text-muted"}`} />
               {s.label}
             </Link>
-          ) : (
-            <span key={s.href} className="flex w-full items-center gap-3 rounded-xl p-3 text-[15px] font-semibold text-muted">
-              <Icon name={s.icon} className="size-5 flex-none" />
-              {s.label}
-              <span className="ml-auto text-[11px] font-semibold">Classic app</span>
-            </span>
           );
         })}
         <span className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-muted">Account</span>

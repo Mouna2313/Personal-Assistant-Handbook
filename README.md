@@ -7,17 +7,18 @@ A private daily log for food, activity, sleep, self care, reading, cycle, medici
 - **legacy-frontend/**: the original screens as plain HTML, CSS and JavaScript, served by the backend. They stay until every section has moved to the new app.
 - **docker-compose.yml**: the local PostgreSQL database and mail catcher.
 
-## Moving to the new app
+## The new app
 
-The app is being rebuilt one section at a time. Each section gets its own database tables, typed API endpoints and React screens.
+Every section is built in the new app: Today, Body and weight, Food, Activity, Sleep, Self care, Books, Cycle, Medicines, Screen time, Progress, and Plan and goals. Each one has its own database tables, typed API endpoints and React screens.
 
-| Section | New app (`frontend/`) | Original app (`legacy-frontend/`) |
-|---|---|---|
-| Sign-in, layout, themes | Done | Done |
-| Body and weight | Weigh-ins done; measurements to do | Done |
-| Food, Activity, Sleep, Self care, Books, Cycle, Medicines, Screen time, Progress, Plan | To do | Done |
+The original app is still served by the backend until the new app is deployed. It keeps each section as JSON records in the `Document` table. To copy an account from those records into the new tables, run this once per account:
 
-The original app stores each section as JSON records (`Document` table). The new app uses one table per kind of record, such as `WeightEntry`. Existing data moves across in a final migration once all sections are rebuilt.
+```bash
+cd backend
+npm run data:migrate -- you@example.com
+```
+
+It can be run again safely. Day-by-day records are matched on their date, and lists such as routines, medicines and books are only filled while they are still empty. The original records are left untouched.
 
 How a section is laid out in the new app, using weight as the example:
 
@@ -139,7 +140,8 @@ DATABASE_URL="<neon connection string>" npm run data:import -- you@example.com .
 ## How data is stored
 
 - `User`: one row per Google account.
-- `Document`: one JSON record per user, collection and id. Collections are `config`, `days`, `books` and `photos`.
+- `Profile`, `DayLog`, `WeightEntry`, `Measurement`, `DietSlot`, `Meal`, `PlanDay`, `ExerciseLog`, `ActivityLog`, `Routine`, `RoutineCheck`, `Medicine`, `DoseCheck`, `Book`, `BookNote`, `Photo`: one table per kind of record, used by the new app.
+- `Document`: the original app's JSON records, one per user, collection and id.
 - `StoredFile`: uploaded photos, stored in the database itself (up to 150 MB per account).
 
 Every API route reads the signed-in user from the session cookie and only touches that user's rows.
@@ -157,7 +159,17 @@ Every API route reads the signed-in user from the session cookie and only touche
 | `GET /api/auth/google` | Start Google sign-in |
 | `GET /api/auth/me` | The signed-in user |
 | `POST /api/auth/logout` | Sign out |
-| `GET /api/docs/:collection` | List a collection's records |
+| `GET, PATCH /api/profile` | Targets, goal and personal details |
+| `GET /api/days, PATCH /api/days/:date` | The once-a-day log: water, steps, sleep, mood, cycle, screen time |
+| `GET /api/weights, PUT, DELETE /api/weights/:date` | Weigh-ins |
+| `/api/measure-types, /api/measurements` | Body parts and tape measurements |
+| `/api/diet, /api/meals` | Diet plan and what was eaten |
+| `/api/workout-plan, /api/exercise-logs, /api/activities` | Gym plan, exercises done, other activity |
+| `/api/routines, /api/routine-checks` | Self-care routines and their daily ticks |
+| `/api/medicines, /api/dose-checks` | Medicines and doses taken |
+| `/api/books, /api/books/:id/notes` | Bookshelf and notes |
+| `/api/photos` | Dated progress photos |
+| `GET /api/docs/:collection` | Original app: list a collection's records |
 | `PUT /api/docs/:collection/:id` | Create or replace a record |
 | `DELETE /api/docs/:collection/:id` | Delete a record |
 | `POST /api/files` | Upload a photo (JPG, PNG or WebP, up to 8 MB) |
