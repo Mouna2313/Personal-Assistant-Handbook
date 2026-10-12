@@ -5,6 +5,15 @@ import { ServeStaticModule } from '@nestjs/serve-static';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { join, resolve } from 'path';
 import { AuthModule } from './auth/auth.module';
+import { ActivityModule } from './activity/activity.module';
+import { BooksModule } from './books/books.module';
+import { DaysModule } from './days/days.module';
+import { FoodModule } from './food/food.module';
+import { MeasurementsModule } from './measurements/measurements.module';
+import { MedicinesModule } from './medicines/medicines.module';
+import { PhotosModule } from './photos/photos.module';
+import { ProfileModule } from './profile/profile.module';
+import { RoutinesModule } from './routines/routines.module';
 import { DocsModule } from './docs/docs.module';
 import { FilesModule } from './files/files.module';
 import { HealthController } from './health.controller';
@@ -28,6 +37,15 @@ import { WeightModule } from './weight/weight.module';
     DocsModule,
     FilesModule,
     WeightModule,
+    ActivityModule,
+    BooksModule,
+    DaysModule,
+    FoodModule,
+    MeasurementsModule,
+    MedicinesModule,
+    PhotosModule,
+    ProfileModule,
+    RoutinesModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

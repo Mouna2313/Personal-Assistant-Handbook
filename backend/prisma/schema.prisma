@@ -8,24 +8,347 @@ datasource db {
 }
 
 model User {
-  id          String   @id @default(cuid())
-  googleId    String?  @unique
-  email       String   @unique
+  id            String   @id @default(cuid())
+  googleId      String?  @unique
+  email         String   @unique
   /// True once Google has confirmed the person owns this email. Password sign-up alone does not prove it.
-  emailVerified Boolean @default(false)
+  emailVerified Boolean  @default(false)
   /// scrypt hash. Null for accounts that only use Google.
-  passwordHash String?
+  passwordHash  String?
   /// Raised when the password changes, which ends every session started before that.
-  tokenVersion Int     @default(0)
-  name        String   @default("")
-  picture     String?
-  createdAt   DateTime @default(now())
-  lastLoginAt DateTime @default(now())
+  tokenVersion  Int      @default(0)
+  name          String   @default("")
+  picture       String?
+  createdAt     DateTime @default(now())
+  lastLoginAt   DateTime @default(now())
 
   documents Document[]
   files     StoredFile[]
   tokens    AuthToken[]
   weights   WeightEntry[]
+
+  profile       Profile?
+  dayLogs       DayLog[]
+  measureTypes  MeasureType[]
+  measurements  Measurement[]
+  dietSlots     DietSlot[]
+  meals         Meal[]
+  planDays      PlanDay[]
+  exerciseLogs  ExerciseLog[]
+  activityLogs  ActivityLog[]
+  routines      Routine[]
+  routineChecks RoutineCheck[]
+  photos        Photo[]
+  books         Book[]
+  medicines     Medicine[]
+  doseChecks    DoseCheck[]
+}
+
+/// One person's goals and daily targets. Created with defaults the first time it is read.
+model Profile {
+  userId             String    @id
+  heightCm           Int?
+  birthYear          Int?
+  activityFactor     Float     @default(1.6)
+  startDate          DateTime? @db.Date
+  startWeightKg      Decimal?  @db.Decimal(5, 2)
+  goalDate           DateTime? @db.Date
+  goalWeightKg       Decimal?  @db.Decimal(5, 2)
+  calorieTarget      Int       @default(1600)
+  proteinTarget      Int       @default(100)
+  waterGlasses       Int       @default(12)
+  stepTarget         Int       @default(10000)
+  sleepHours         Float     @default(7)
+  bedTime            String    @default("21:30")
+  wakeTime           String    @default("04:30")
+  screenLimitMin     Int       @default(180)
+  readingDailyPages  Int       @default(0)
+  readingYearGoal    Int       @default(12)
+  gymSessionsPerWeek Int       @default(6)
+  cardioMinutes      Int       @default(15)
+  cycleLength        Int       @default(28)
+  periodLength       Int       @default(5)
+  activityTypes      String[]  @default(["Walking", "Running", "Yoga", "Dance", "Cycling", "Swimming", "Home workout", "Sport"])
+  updatedAt          DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// The single-value facts of one day: water, steps, sleep, mood, screen time, period flow and so on.
+/// Things a day can have many of (meals, exercises, ticks) live in their own tables.
+model DayLog {
+  id           String   @id @default(cuid())
+  userId       String
+  date         DateTime @db.Date
+  water        Int?
+  steps        Int?
+  screenMin    Int?
+  /// "HH:MM" the person fell asleep, for the night that ended on this date.
+  bedTime      String?
+  wakeTime     String?
+  sleepQuality Int?
+  journal      String?
+  mood         String?
+  stress       Int?
+  energy       Int?
+  soreness     Int?
+  skinFeel     Int?
+  readToday    Boolean  @default(false)
+  readPages    Int      @default(0)
+  /// "spot", "light", "medium" or "heavy"
+  flow         String?
+  symptoms     String[] @default([])
+  cycleNote    String?
+  gymStart     String?
+  gymEnd       String?
+  cardioDone   Boolean  @default(false)
+  cardioMin    Int?
+  /// A workout done on a planned rest day.
+  gymExtra     Boolean  @default(false)
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+}
+
+/// A body part the person measures, such as Waist.
+model MeasureType {
+  id       String @id @default(cuid())
+  userId   String
+  name     String
+  position Int    @default(0)
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  measurements Measurement[]
+
+  @@unique([userId, name])
+}
+
+model Measurement {
+  id     String   @id @default(cuid())
+  userId String
+  typeId String
+  date   DateTime @db.Date
+  cm     Decimal  @db.Decimal(5, 1)
+
+  user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type MeasureType @relation(fields: [typeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date, typeId])
+}
+
+/// One planned meal of the day in the diet plan, such as Lunch at 13:30.
+model DietSlot {
+  id       String  @id @default(cuid())
+  userId   String
+  name     String
+  /// "HH:MM", or null for "any time".
+  time     String?
+  position Int     @default(0)
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items DietItem[]
+}
+
+/// What a diet slot holds. weekday -1 applies to every day; 0 (Sunday) to 6 overrides that one day.
+model DietItem {
+  id      String  @id @default(cuid())
+  slotId  String
+  weekday Int     @default(-1)
+  text    String
+  kcal    Int     @default(0)
+  protein Decimal @default(0) @db.Decimal(5, 1)
+
+  slot DietSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+
+  @@unique([slotId, weekday])
+}
+
+/// Something eaten. dietSlotId is set when it was logged by ticking a planned meal.
+model Meal {
+  id         String   @id @default(cuid())
+  userId     String
+  date       DateTime @db.Date
+  name       String
+  slot       String
+  kcal       Int
+  protein    Decimal  @default(0) @db.Decimal(5, 1)
+  dietSlotId String?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+}
+
+/// The gym plan for one weekday (0 = Sunday). An empty exercise list means a rest day.
+model PlanDay {
+  id        String   @id @default(cuid())
+  userId    String
+  weekday   Int
+  title     String   @default("")
+  exercises String[] @default([])
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, weekday])
+}
+
+model ExerciseLog {
+  id     String   @id @default(cuid())
+  userId String
+  date   DateTime @db.Date
+  name   String
+  done   Boolean  @default(true)
+  kg     Decimal? @db.Decimal(6, 2)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date, name])
+}
+
+/// Any other movement: a walk, yoga, a sport.
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String
+  date      DateTime @db.Date
+  name      String
+  minutes   Int
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+}
+
+/// A self-care routine such as "Brush teeth". Removing one archives it, so past days keep their history.
+model Routine {
+  id         String    @id @default(cuid())
+  userId     String
+  name       String
+  category   String    @default("Other")
+  icon       String    @default("sparkle")
+  /// Any of "am", "mid", "pm", "any".
+  slots      String[]
+  /// Days of the week it is due (0 = Sunday). Empty means every day.
+  weekdays   Int[]     @default([])
+  /// Due every N days counted from fromDate, used in place of weekdays when set.
+  everyDays  Int?
+  fromDate   DateTime? @db.Date
+  position   Int       @default(0)
+  createdOn  DateTime  @default(now()) @db.Date
+  archivedOn DateTime? @db.Date
+
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checks RoutineCheck[]
+
+  @@index([userId])
+}
+
+model RoutineCheck {
+  id        String   @id @default(cuid())
+  userId    String
+  routineId String
+  date      DateTime @db.Date
+  slot      String
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  routine Routine @relation(fields: [routineId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date, routineId, slot])
+}
+
+/// A dated photo, such as a weekly skin photo. The image itself is a StoredFile.
+model Photo {
+  id        String   @id @default(cuid())
+  userId    String
+  fileId    String   @unique
+  date      DateTime @db.Date
+  kind      String   @default("skin")
+  createdAt DateTime @default(now())
+
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  file StoredFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
+}
+
+model Book {
+  id          String    @id @default(cuid())
+  userId      String
+  title       String
+  author      String    @default("")
+  pages       Int       @default(0)
+  page        Int       @default(0)
+  genre       String    @default("")
+  format      String    @default("")
+  /// "want", "reading", "done" or "paused"
+  shelf       String    @default("want")
+  startedOn   DateTime? @db.Date
+  finishedOn  DateTime? @db.Date
+  rating      Int?
+  review      String    @default("")
+  coverFileId String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notes BookNote[]
+
+  @@index([userId, shelf])
+}
+
+/// A quote, a note or a new word saved from a book.
+model BookNote {
+  id        String   @id @default(cuid())
+  bookId    String
+  type      String   @default("note")
+  text      String
+  page      Int?
+  createdAt DateTime @default(now())
+
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+}
+
+/// A medicine and its schedule. Removing one archives it, so past doses keep their history.
+model Medicine {
+  id         String    @id @default(cuid())
+  userId     String
+  name       String
+  dose       String    @default("")
+  /// Any of "am", "noon", "eve", "bed".
+  slots      String[]
+  /// "daily", "course" (for `days` days) or "pack" (`onDays` on, then `offDays` off, repeating).
+  plan       String    @default("daily")
+  startDate  DateTime  @db.Date
+  days       Int       @default(10)
+  onDays     Int       @default(21)
+  offDays    Int       @default(7)
+  stock      Int?
+  note       String    @default("")
+  hormonal   Boolean   @default(false)
+  paused     Boolean   @default(false)
+  position   Int       @default(0)
+  archivedOn DateTime? @db.Date
+
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checks DoseCheck[]
+
+  @@index([userId])
+}
+
+model DoseCheck {
+  id         String   @id @default(cuid())
+  userId     String
+  medicineId String
+  date       DateTime @db.Date
+  slot       String
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  medicine Medicine @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date, medicineId, slot])
 }
 
 /// One weigh-in per user per calendar day.
@@ -84,7 +407,8 @@ model StoredFile {
   bytes       Bytes
   createdAt   DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  photo Photo?
 
   @@index([userId])
 }

@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Put, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, UserId } from '../auth/auth.guard';
-import { SetWeightDto, WeightRangeDto } from './weight.dto';
+import { DayRangeDto } from '../common/day';
+import { SetWeightDto } from './weight.dto';
 import { WeightService } from './weight.service';
 
 /** Weigh-ins, one per day. Every route works on the signed-in user's own entries only. */
@@ -10,8 +11,8 @@ export class WeightController {
   constructor(private readonly weights: WeightService) {}
 
   @Get()
-  list(@UserId() userId: string, @Query() range: WeightRangeDto) {
-    return this.weights.list(userId, range.from, range.to);
+  list(@UserId() userId: string, @Query() range: DayRangeDto) {
+    return this.weights.list(userId, range);
   }
 
   /** Creates the day's weigh-in, or replaces it. */
