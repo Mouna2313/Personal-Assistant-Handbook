@@ -9,7 +9,29 @@ export class ApiError extends Error {
   }
 }
 
-type Json = Record<string, unknown> | unknown[];
+type Json = object;
+
+function failure(status: number, data: { message?: string | string[] } | null) {
+  // NestJS sends { message }, where validation failures are a list of messages.
+  const raw = status === 429 ? "Too many tries. Wait a minute and try again." : (data?.message ?? "That did not work. Try again.");
+  const text: string = Array.isArray(raw) ? raw[0] : raw;
+  return new ApiError(status, text.charAt(0).toUpperCase() + text.slice(1));
+}
+
+/** Sends a picture to the server and returns where it now lives. */
+export async function uploadFile(file: Blob): Promise<{ id: string; url: string }> {
+  const form = new FormData();
+  form.append("file", file, "photo");
+  let res: Response;
+  try {
+    res = await fetch("/api/files", { method: "POST", credentials: "same-origin", body: form });
+  } catch {
+    throw new ApiError(0, "The server could not be reached. Check your connection and try again.");
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw failure(res.status, data);
+  return data;
+}
 
 /**
  * Calls the API on this app's own origin (Next.js passes /api through to NestJS),
@@ -31,9 +53,5 @@ export async function api<T>(path: string, init: { method?: string; body?: Json 
 
   const data = await res.json().catch(() => null);
   if (res.ok) return data as T;
-
-  // NestJS sends { message }, where validation failures are a list of messages.
-  const raw = res.status === 429 ? "Too many tries. Wait a minute and try again." : (data?.message ?? "That did not work. Try again.");
-  const text: string = Array.isArray(raw) ? raw[0] : raw;
-  throw new ApiError(res.status, text.charAt(0).toUpperCase() + text.slice(1));
+  throw failure(res.status, data);
 }

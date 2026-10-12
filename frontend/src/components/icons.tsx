@@ -51,6 +51,50 @@ const PATHS = {
   ),
   out: <path d="M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H10" />,
   trash: <path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10 11v5M14 11v5" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
+  edit: <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 8v4l3 2" />
+    </>
+  ),
+  left: <path d="M14 6l-6 6 6 6" />,
+  right: <path d="M10 6l6 6-6 6" />,
+  camera: (
+    <>
+      <rect x="3" y="7" width="18" height="13" rx="3" />
+      <circle cx="12" cy="13.5" r="3.5" />
+      <path d="M8 7l1.5-2.5h5L16 7" />
+    </>
+  ),
+  star: <path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z" />,
+  sparkle: <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z" />,
+  tooth: <path d="M8 4C5.5 4 4 5.8 4 8.2c0 2 .8 3.2 1.2 5.3.4 2.2.6 6.5 2.3 6.5 1.5 0 1.2-4 2.5-4s1 4 2.5 4c1.7 0 1.9-4.3 2.3-6.5.4-2.1 1.2-3.3 1.2-5.3C20 5.8 18.5 4 16 4c-1.6 0-2.6.9-4 .9S9.6 4 8 4z" />,
+  shower: <path d="M6 20V8a4 4 0 0 1 8 0v1M10 9h8M11 13v2M14 13v3M17 13v2" />,
+  scissors: (
+    <>
+      <circle cx="6" cy="7" r="2.5" />
+      <circle cx="6" cy="17" r="2.5" />
+      <path d="M8 8.5L20 17M8 15.5L20 7" />
+    </>
+  ),
+  leaf: <path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14zM5 19l7-7" />,
+  smile: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M9 14c1 1.3 5 1.3 6 0M9.5 10h.01M14.5 10h.01" />
+    </>
+  ),
+  flame: <path d="M12 3c1 3 4 4.5 4 8.5a4 4 0 0 1-8 0c0-1.5.5-2.5 1.5-3.5C10 6.5 11.5 5 12 3z" />,
+  glass: <path d="M7 4h10l-1.2 16H8.2zM7.6 10h8.8" />,
+  walk: (
+    <>
+      <circle cx="13" cy="5" r="1.6" />
+      <path d="M10 21l2-6-2.5-3 1-4 3 1 2 3M9 13l-2 1M14 15l3 6" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof PATHS;

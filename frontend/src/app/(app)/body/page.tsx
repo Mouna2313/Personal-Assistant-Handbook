@@ -3,6 +3,10 @@
 import { useState, type FormEvent } from "react";
 import { Icon } from "@/components/icons";
 import { Button, Card, Field, FormMessage, Stat } from "@/components/ui";
+import { Hero } from "@/components/ui/hero";
+import { MeasureCard } from "@/features/measurements/measure-card";
+import { PhotoCard } from "@/features/photos/photo-card";
+import { useProfile } from "@/features/profile/api";
 import { useDeleteWeight, useSetWeight, useWeights } from "@/features/weight/api";
 import { WeightChart } from "@/features/weight/weight-chart";
 import { ApiError } from "@/lib/api";
@@ -14,6 +18,7 @@ export default function BodyPage() {
   const { data: entries = [], isPending } = useWeights();
   const setWeight = useSetWeight();
   const deleteWeight = useDeleteWeight();
+  const { data: profile } = useProfile();
 
   const [date, setDate] = useState(today());
   const [kg, setKg] = useState("");
@@ -22,6 +27,8 @@ export default function BodyPage() {
   const first = entries[0];
   const latest = entries.at(-1);
   const change = first && latest ? round1(latest.kg - first.kg) : null;
+  const goal = profile?.goalWeightKg ?? null;
+  const toGo = goal !== null && latest ? round1(latest.kg - goal) : null;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -38,6 +45,16 @@ export default function BodyPage() {
 
   return (
     <>
+      <Hero scene="body" title={latest ? `${latest.kg} kg` : "Body and weight"}>
+        <p>
+          {toGo === null
+            ? "Weigh in a few mornings a week and measure once a week."
+            : toGo <= 0
+              ? `You have reached your goal of ${goal} kg.`
+              : `${toGo} kg to go to your goal of ${goal} kg.`}
+        </p>
+      </Hero>
+
       <Card title="Weigh-in" icon="scale" aside="Morning, before food">
         <form onSubmit={submit} noValidate className="flex flex-wrap items-end gap-2.5">
           <Field id="weigh-date" label="Date" type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
@@ -81,6 +98,10 @@ export default function BodyPage() {
           </ul>
         )}
       </Card>
+
+      <MeasureCard />
+
+      <PhotoCard kind="body" title="Progress photos" hint="Same spot, same light, every week or two. Only you can see these." />
     </>
   );
 }

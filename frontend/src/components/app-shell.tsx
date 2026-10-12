@@ -18,16 +18,16 @@ interface Section {
 export const SECTIONS: Section[] = [
   { href: "/", label: "Today", icon: "home", ready: true },
   { href: "/body", label: "Body and weight", icon: "scale", ready: true },
-  { href: "/food", label: "Food", icon: "food" },
-  { href: "/activity", label: "Activity", icon: "gym" },
-  { href: "/sleep", label: "Sleep", icon: "moon" },
-  { href: "/care", label: "Self care", icon: "heart" },
-  { href: "/books", label: "Books", icon: "book" },
+  { href: "/food", label: "Food", icon: "food", ready: true },
+  { href: "/activity", label: "Activity", icon: "gym", ready: true },
+  { href: "/sleep", label: "Sleep", icon: "moon", ready: true },
+  { href: "/care", label: "Self care", icon: "heart", ready: true },
+  { href: "/books", label: "Books", icon: "book", ready: true },
   { href: "/cycle", label: "Cycle", icon: "drop" },
   { href: "/medicines", label: "Medicines", icon: "pill" },
-  { href: "/screen-time", label: "Screen time", icon: "phone" },
+  { href: "/screen-time", label: "Screen time", icon: "phone", ready: true },
   { href: "/progress", label: "Progress", icon: "chart" },
-  { href: "/plan", label: "Plan and goals", icon: "target" },
+  { href: "/plan", label: "Plan and goals", icon: "target", ready: true },
 ];
 
 const TABS: Section[] = [
