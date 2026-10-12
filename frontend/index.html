@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#A8215F">
+<title>Daybook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="login" hidden>
+  <div class="loginbox">
+    <div class="loginmark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/></svg></div>
+    <h1>Daybook</h1>
+    <p class="muted">Your private log for food, activity, sleep, self care, reading and health.</p>
+    <form id="login-form" class="stack" novalidate>
+      <div class="seg segs authtabs" id="lf-tabs" role="group" aria-label="Sign in or create an account">
+        <button type="button" data-auth="in" aria-pressed="true">Sign in</button>
+        <button type="button" data-auth="up" aria-pressed="false" id="login-uptab">Create account</button>
+      </div>
+      <p class="small muted" id="lf-title" hidden></p>
+      <div class="field" id="lf-namef" hidden><label for="lf-name">Your name</label><input id="lf-name" autocomplete="name" maxlength="60"></div>
+      <div class="field" id="lf-emailf"><label for="lf-email">Email</label><input id="lf-email" type="email" autocomplete="username" inputmode="email" maxlength="254" required></div>
+      <div class="field" id="lf-passf"><label for="lf-pass" id="lf-passlabel">Password</label><input id="lf-pass" type="password" autocomplete="current-password" maxlength="128" required><span class="small muted" id="lf-hint" hidden>At least 8 characters.</span></div>
+      <button class="btn primary" type="submit" id="lf-submit">Sign in</button>
+      <button type="button" class="linkbtn" id="lf-forgot" data-auth="forgot">Forgot password?</button>
+      <button type="button" class="linkbtn" id="lf-back" data-auth="in" hidden>Back to sign in</button>
+    </form>
+    <p class="small" id="login-msg" role="status"></p>
+    <div class="or" id="login-or" hidden><span>or</span></div>
+    <a class="gbtn" id="login-google" href="/api/auth/google" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.6 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.2 5.5-4.7 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6.2C6.5 42.6 14.6 48 24 48z"/></svg>Continue with Google</a>
+  </div>
+</div>
+<div class="wrap">
+  <header class="top">
+    <div class="toprow"><button class="btn icon" data-act="drawer" data-ico="menu" aria-label="Open menu"></button><div><h1 id="apptitle">Daybook</h1><span class="daycount" id="daycount"></span></div><button class="btn icon" id="themebtn" data-act="theme" aria-label="Switch between light and dark mode"></button></div>
+  </header>
+  <datalist id="foods"></datalist>
+  <main id="app"><section class="card"><p class="muted">Loading your log…</p></section></main>
+</div>
+<nav class="tabs" role="tablist" aria-label="Sections">
+  <button role="tab" data-act="tab" data-tab="today" data-ico="home" id="tab-today">Today</button>
+  <button role="tab" data-act="tab" data-tab="sleep" data-ico="moon" id="tab-sleep">Sleep</button>
+  <button role="tab" data-act="tab" data-tab="skin" data-ico="heart" id="tab-skin">Care</button>
+  <button role="tab" data-act="tab" data-tab="books" data-ico="book" id="tab-books">Books</button>
+  <button data-act="drawer" data-ico="menu" id="tab-more" aria-haspopup="dialog">More</button>
+</nav>
+<div id="drawer" hidden><aside class="drawerbox" role="dialog" aria-modal="true" aria-label="All sections">
+  <div class="sheethead"><b id="drawertitle">Daybook</b><button class="btn icon ghost" data-act="drawer" data-ico="close" aria-label="Close menu"></button></div>
+  <span class="lab2">Every day</span>
+  <button class="dlink" data-act="tab" data-tab="today" data-ico="home">Today</button>
+  <button class="dlink" data-act="tab" data-tab="food" data-ico="food">Food</button>
+  <button class="dlink" data-act="tab" data-tab="activity" data-ico="gym">Activity</button>
+  <button class="dlink" data-act="tab" data-tab="body" data-ico="scale">Body and weight</button>
+  <button class="dlink" data-act="tab" data-tab="sleep" data-ico="moon">Sleep</button>
+  <button class="dlink" data-act="tab" data-tab="skin" data-ico="heart">Self care</button>
+  <button class="dlink" data-act="tab" data-tab="books" data-ico="book">Books</button>
+  <button class="dlink" data-act="tab" data-tab="cycle" data-ico="drop">Cycle</button>
+  <button class="dlink" data-act="tab" data-tab="meds" data-ico="pill">Medicines</button>
+  <button class="dlink" data-act="tab" data-tab="screen" data-ico="phone">Screen time</button>
+  <span class="lab2">Overview</span>
+  <button class="dlink" data-act="tab" data-tab="progress" data-ico="chart">Progress</button>
+  <button class="dlink" data-act="tab" data-tab="plan" data-ico="target">Plan and goals</button>
+  <span class="lab2">Account</span>
+  <p class="small muted acct" id="acct-email"></p>
+  <button class="dlink" id="verifybtn" data-ico="check" hidden>Confirm my email</button>
+  <button class="dlink" id="pwbtn" data-ico="lock">Set a password</button>
+  <button class="dlink" id="signout" data-ico="close">Sign out</button>
+</aside></div>
+<div id="sheet" hidden></div>
+<div id="modal" hidden></div>
+<input type="file" id="food-cam" class="sr" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
+<input type="file" id="food-pick" class="sr" accept="image/*" tabindex="-1" aria-hidden="true">
+<input type="file" id="scr-pick" class="sr" accept="image/*" tabindex="-1" aria-hidden="true">
+<input type="file" id="act-pick" class="sr" accept="image/*" tabindex="-1" aria-hidden="true">
+<input type="file" id="bk-cam" class="sr" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
+<input type="file" id="bk-pick" class="sr" accept="image/*" tabindex="-1" aria-hidden="true">
+<input type="file" id="ph-cam" class="sr" accept="image/*" capture="user" tabindex="-1" aria-hidden="true">
+<input type="file" id="ph-pick" class="sr" accept="image/*" tabindex="-1" aria-hidden="true">
+<script src="api.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

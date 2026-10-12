@@ -1,0 +1,142 @@
+# Daybook
+
+A private daily log for food, activity, sleep, self care, reading, cycle, medicines and body measurements.
+
+- **backend/**: NestJS API with Prisma and PostgreSQL. Handles Google sign-in, each user's records and photo uploads, and serves the screens.
+- **frontend/**: the app's screens as plain HTML, CSS and JavaScript. No build step.
+- **docker-compose.yml**: the local PostgreSQL database.
+
+## Run it locally
+
+You need Node 20 or newer and Docker Desktop.
+
+```bash
+# 1. Start the database (port 5433) and the mail catcher (http://localhost:8026)
+docker compose up -d
+
+# 2. Set up the backend
+cd backend
+cp .env.example .env        # then edit .env, see below
+npm install
+npx prisma migrate dev      # creates the tables
+
+# 3. Start the app
+npm run start:dev
+```
+
+Open http://localhost:4000.
+
+## Settings (`backend/.env`)
+
+| Setting | What it is |
+|---|---|
+| `JWT_SECRET` | A long random string (32+ characters) that signs the session cookie. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From Google Cloud, see below. |
+| `ALLOWED_EMAILS` | Optional. Comma-separated email addresses that may sign in or create an account. Empty allows anyone. |
+| `ALLOW_REGISTRATION` | `false` stops new email-and-password accounts. Existing accounts still sign in. |
+| `TEST_USER_EMAIL`, `TEST_USER_PASSWORD`, `TEST_USER_NAME` | The local test account made by `npm run seed:test-user`. |
+
+## Test account
+
+For trying the app locally, create a test account from the values in `backend/.env`:
+
+```bash
+cd backend
+npm run seed:test-user
+```
+
+Sign in with `TEST_USER_EMAIL` and `TEST_USER_PASSWORD`. Running the command again resets the password to the value in `.env`. Locally, every email the app sends is caught by Mailpit, so nothing reaches the real address. Do not use a public throwaway inbox for a deployed app: anyone can read its reset links.
+
+## Signing in
+
+There are two ways to sign in, and one account can use both.
+
+- **Email and password.** "Create account" on the sign-in screen. Passwords are at least 8 characters and are stored as scrypt hashes, never as text.
+- **Google.** Appears once the Google settings below are filled in.
+
+How the two fit together:
+
+- An account made with Google can add a password later, from "Set a password" in the side menu.
+- Signing in with Google using the same email as a password account joins them into one account.
+- A password account's email is not proven until Google confirms it. The first time Google does, any password set before that is removed, so nobody who registered your email first can keep a way in. Set a new one from the side menu.
+- Changing a password signs out every other device.
+- Sign-in routes allow 10 tries a minute per address.
+
+**Forgot password.** "Forgot password?" on the sign-in screen emails a link that works once, for one hour. Choosing a new password signs you in and signs out every other device. The form gives the same answer whether or not the address has an account.
+
+**Email confirmation.** Creating an account sends a "confirm your email" link, valid for 24 hours. The app works before you confirm; the side menu shows "Confirm my email" until you do.
+
+The links carry their secret after the `#` in the address, so it is never sent to the server in a page address. Only a hash of each secret is stored.
+
+## Email
+
+In development, the Mailpit container catches every email. Read them at http://localhost:8026.
+
+For real email, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM` in `backend/.env` to your mail service (for example Gmail with an app password, Resend, Brevo or Amazon SES). Port 465 uses TLS from the start; other ports upgrade with STARTTLS. If `SMTP_HOST` is empty, emails are printed in the backend log in development and not sent in production.
+
+## Set up Google sign-in
+
+1. Go to https://console.cloud.google.com/apis/credentials and create a project.
+2. Configure the OAuth consent screen (External, add your own email as a test user).
+3. Create credentials, **OAuth client ID**, type **Web application**.
+4. Add this authorised redirect URI: `http://localhost:4000/api/auth/google/callback`
+5. Copy the client ID and client secret into `backend/.env`, then restart the backend.
+
+## Deploy for free (Render and Neon)
+
+The app runs as one Docker image (see `Dockerfile`). `render.yaml` describes the Render service.
+
+1. **Database.** Create a project at https://neon.tech. Copy the connection string with connection pooling switched off.
+2. **App.** At https://render.com choose New, Blueprint, and pick this repository. Render reads `render.yaml`.
+3. **Settings.** Fill in the values Render asks for:
+
+| Setting | Value |
+|---|---|
+| `DATABASE_URL` | The Neon connection string |
+| `APP_URL` | The address Render gives the service, e.g. `https://daybook-xxxx.onrender.com` |
+| `ALLOWED_EMAILS` | Your email, and any friends', comma separated |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From Google Cloud. Redirect URI: `<APP_URL>/api/auth/google/callback` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Your mail service. For Gmail: `smtp.gmail.com`, `465`, your address, an app password |
+
+`JWT_SECRET` is generated by Render. Database migrations run on every deploy, and every push to `main` redeploys.
+
+On the free plan the app sleeps after 15 minutes without visitors, so the first open afterwards takes up to a minute.
+
+To load exported records into the hosted database, sign in on the live site once, then run the import from your machine with the Neon connection string:
+
+```bash
+cd backend
+DATABASE_URL="<neon connection string>" npm run data:import -- you@example.com ../data-export
+```
+
+## How data is stored
+
+- `User`: one row per Google account.
+- `Document`: one JSON record per user, collection and id. Collections are `config`, `days`, `books` and `photos`.
+- `StoredFile`: uploaded photos, stored in the database itself (up to 150 MB per account).
+
+Every API route reads the signed-in user from the session cookie and only touches that user's rows.
+
+## API
+
+| Route | Purpose |
+|---|---|
+| `POST /api/auth/register` | Create an account with email and password |
+| `POST /api/auth/login` | Sign in with email and password |
+| `POST /api/auth/password` | Set or change the password (signed in) |
+| `POST /api/auth/forgot` | Email a password reset link |
+| `POST /api/auth/reset` | Choose a new password from an emailed link |
+| `POST /api/auth/verify`, `POST /api/auth/verify/resend` | Confirm the email address, or send the link again |
+| `GET /api/auth/google` | Start Google sign-in |
+| `GET /api/auth/me` | The signed-in user |
+| `POST /api/auth/logout` | Sign out |
+| `GET /api/docs/:collection` | List a collection's records |
+| `PUT /api/docs/:collection/:id` | Create or replace a record |
+| `DELETE /api/docs/:collection/:id` | Delete a record |
+| `POST /api/files` | Upload a photo (JPG, PNG or WebP, up to 8 MB) |
+| `GET /api/files/:id`, `DELETE /api/files/:id` | Read or delete a photo |
+| `GET /api/health` | Health check |
+
+## Not included yet
+
+The Claude features (diary mood, reading food or screenshots, summaries, suggestions) are left out of this version. Their buttons hide themselves when the feature is unavailable.

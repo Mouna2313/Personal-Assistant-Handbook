@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+
+# Personal data never goes into git
+uploads/
+data-export/
+
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,75 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String   @id @default(cuid())
+  googleId    String?  @unique
+  email       String   @unique
+  /// True once Google has confirmed the person owns this email. Password sign-up alone does not prove it.
+  emailVerified Boolean @default(false)
+  /// scrypt hash. Null for accounts that only use Google.
+  passwordHash String?
+  /// Raised when the password changes, which ends every session started before that.
+  tokenVersion Int     @default(0)
+  name        String   @default("")
+  picture     String?
+  createdAt   DateTime @default(now())
+  lastLoginAt DateTime @default(now())
+
+  documents Document[]
+  files     StoredFile[]
+  tokens    AuthToken[]
+}
+
+/// A one-time link sent by email: "reset" to choose a new password, "verify" to confirm the address.
+/// Only a hash of the link's secret is stored, so a copy of the database cannot be used to reset anyone's password.
+model AuthToken {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+/// One JSON record owned by one user. The app's sections each keep their data in a collection:
+/// "config" (profile, plan, diet, ...), "days" (one record per date), "books", "photos".
+model Document {
+  id         String   @id @default(cuid())
+  userId     String
+  collection String
+  docId      String
+  data       Json
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, collection, docId])
+  @@index([userId, collection])
+}
+
+/// An uploaded photo (skin photo or book cover), stored in the database itself.
+model StoredFile {
+  id          String   @id @default(cuid())
+  userId      String
+  contentType String
+  sizeBytes   Int
+  bytes       Bytes
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}

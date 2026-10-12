@@ -1,0 +1,31 @@
+# Local development database. Port 5433 on the host, so it does not clash with other PostgreSQL containers on 5432.
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: daybook-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: daybook
+      POSTGRES_PASSWORD: daybook_local
+      POSTGRES_DB: daybook
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - daybook_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U daybook -d daybook"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Catches every email the app sends in development. Read them at http://localhost:8026
+  mail:
+    image: axllent/mailpit:latest
+    container_name: daybook-mail
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1026:1025"
+      - "127.0.0.1:8026:8025"
+
+volumes:
+  daybook_pgdata:

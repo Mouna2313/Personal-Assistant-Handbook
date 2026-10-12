@@ -1,0 +1,39 @@
+# Render Blueprint: one free web service built from the Dockerfile.
+# The database is on Neon, so only its connection string is needed here.
+services:
+  - type: web
+    name: daybook
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Generated once by Render and kept secret.
+      - key: JWT_SECRET
+        generateValue: true
+      # The values below are typed into the Render dashboard, never committed.
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: ALLOWED_EMAILS
+        sync: false
+      - key: ALLOW_REGISTRATION
+        value: "true"
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
