@@ -38,14 +38,19 @@ export default function LoginPage() {
     });
   }, []);
 
+  // Each form starts empty, so nothing typed for one carries over into another.
   const switchTo = (next: Mode) => {
     setMode(next);
+    setName("");
+    setEmail("");
+    setPassword("");
     setMessage({ text: "" });
   };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!email.trim()) return setMessage({ text: "Enter your email." });
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setMessage({ text: "Enter your full email address, for example name@gmail.com." });
     if (mode !== "forgot" && !password) return setMessage({ text: "Enter your password." });
     if (mode === "up" && password.length < 8) return setMessage({ text: "Password must be at least 8 characters." });
 
