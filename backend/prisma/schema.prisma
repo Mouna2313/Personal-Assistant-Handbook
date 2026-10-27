@@ -33,6 +33,7 @@ model User {
   measurements  Measurement[]
   dietSlots     DietSlot[]
   meals         Meal[]
+  savedFoods    SavedFood[]
   planDays      PlanDay[]
   exerciseLogs  ExerciseLog[]
   activityLogs  ActivityLog[]
@@ -180,6 +181,24 @@ model Meal {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, date])
+}
+
+/// A food kept for reference, such as a recipe and its calories. It can be logged to a day with one tap.
+model SavedFood {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  /// How much, or how it is made, such as "3 tablespoons ragi flour + water".
+  amount    String   @default("")
+  kcal      Int
+  protein   Decimal  @default(0) @db.Decimal(5, 1)
+  note      String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 /// The gym plan for one weekday (0 = Sunday). An empty exercise list means a rest day.

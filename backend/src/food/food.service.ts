@@ -1,8 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Meal } from '@prisma/client';
+import { Meal, SavedFood } from '@prisma/client';
 import { dayRange, DayRangeDto, dayString, parseDay } from '../common/day';
 import { PrismaService } from '../prisma.module';
-import { AddMealDto, SaveDietItemDto, SaveDietSlotDto } from './food.dto';
+import { AddMealDto, SaveDietItemDto, SaveDietSlotDto, SaveFoodDto } from './food.dto';
 
 /** -1 is the item used on every day; 0 (Sunday) to 6 overrides a single weekday. */
 const EVERY_DAY = -1;
@@ -16,6 +16,10 @@ const mealView = (m: Meal) => ({
   protein: m.protein.toNumber(),
   dietSlotId: m.dietSlotId,
 });
+
+const foodView = (f: SavedFood) => ({ id: f.id, name: f.name, amount: f.amount, kcal: f.kcal, protein: f.protein.toNumber(), note: f.note });
+
+const foodData = (dto: SaveFoodDto) => ({ name: dto.name.trim(), amount: dto.amount?.trim() ?? '', kcal: dto.kcal, protein: dto.protein, note: dto.note?.trim() ?? '' });
 
 @Injectable()
 export class FoodService {
@@ -111,5 +115,25 @@ export class FoodService {
       await this.prisma.meal.create({ data: { userId, date, name: item.text, slot: slot.name, kcal: item.kcal, protein: item.protein, dietSlotId: slotId } });
     }
     return this.meals(userId, { from: day, to: day });
+  }
+
+  /* ---- saved foods ---- */
+
+  async foods(userId: string) {
+    return (await this.prisma.savedFood.findMany({ where: { userId }, orderBy: { name: 'asc' } })).map(foodView);
+  }
+
+  async addFood(userId: string, dto: SaveFoodDto) {
+    return foodView(await this.prisma.savedFood.create({ data: { userId, ...foodData(dto) } }));
+  }
+
+  async updateFood(userId: string, id: string, dto: SaveFoodDto) {
+    const found = await this.prisma.savedFood.findFirst({ where: { id, userId } });
+    if (!found) throw new NotFoundException('That food is not in your list');
+    return foodView(await this.prisma.savedFood.update({ where: { id }, data: foodData(dto) }));
+  }
+
+  async removeFood(userId: string, id: string) {
+    await this.prisma.savedFood.deleteMany({ where: { id, userId } });
   }
 }

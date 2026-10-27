@@ -84,3 +84,22 @@ export const totals = (meals: Meal[]) => ({
   kcal: meals.reduce((sum, m) => sum + m.kcal, 0),
   protein: Math.round(meals.reduce((sum, m) => sum + m.protein, 0) * 10) / 10,
 });
+
+/** A food kept for reference, with how much and its calories. It can be logged to a day with one tap. */
+export interface SavedFood {
+  id: string;
+  name: string;
+  amount: string;
+  kcal: number;
+  protein: number;
+  note: string;
+}
+
+export type SavedFoodInput = Omit<SavedFood, "id">;
+
+export const useFoods = () => useLoad<SavedFood[]>("foods", "/foods");
+
+export const useSaveFood = () =>
+  useAction<{ id?: string } & SavedFoodInput, SavedFood>(({ id, ...body }) => (id ? api(`/foods/${id}`, { method: "PATCH", body }) : api("/foods", { method: "POST", body })), ["foods"]);
+
+export const useRemoveFood = () => useAction<string, void>((id) => api(`/foods/${id}`, { method: "DELETE" }), ["foods"]);

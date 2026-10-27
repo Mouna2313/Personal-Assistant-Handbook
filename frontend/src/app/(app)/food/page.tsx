@@ -9,8 +9,9 @@ import { MiniBars } from "@/components/ui/mini-bars";
 import { Sheet } from "@/components/ui/sheet";
 import { CalGrid, LegendDot, StreakCard, streakOf } from "@/components/ui/streak";
 import { useDays, useUpdateDay } from "@/features/days/api";
-import { dietFor, EVERY_DAY, totals, useAddMeal, useDiet, useMeals, useRemoveMeal, useSetPlannedMeal, type DietSlot, type Meal } from "@/features/food/api";
+import { dietFor, EVERY_DAY, totals, useAddMeal, useDiet, useFoods, useMeals, useRemoveMeal, useSetPlannedMeal, type DietSlot, type Meal, type SavedFood } from "@/features/food/api";
 import { DietSlotSheet } from "@/features/food/diet-slot-sheet";
+import { SavedFoodSheet } from "@/features/food/saved-food-sheet";
 import { useProfile } from "@/features/profile/api";
 import { formatTime, lastDays, today } from "@/lib/dates";
 
@@ -85,10 +86,13 @@ export default function FoodPage() {
   const updateDay = useUpdateDay();
   const setPlanned = useSetPlannedMeal();
   const removeMeal = useRemoveMeal();
+  const addMeal = useAddMeal();
+  const { data: foods = [] } = useFoods();
 
   const [date, setDate] = useState(today());
   const [adding, setAdding] = useState(false);
   const [slotSheet, setSlotSheet] = useState<DietSlot | "new" | null>(null);
+  const [foodSheet, setFoodSheet] = useState<SavedFood | "new" | null>(null);
 
   const target = profile?.calorieTarget ?? 1600;
   const proteinTarget = profile?.proteinTarget ?? 100;
@@ -175,6 +179,42 @@ export default function FoodPage() {
         </Button>
       </Card>
 
+      <Card title="My foods" icon="book" aside="Kept for reference">
+        {foods.length === 0 ? (
+          <Empty>Keep recipes and foods you have now and then, with their calories, so they are ready when you need them.</Empty>
+        ) : (
+          <ul className="flex flex-col">
+            {foods.map((f) => (
+              <li key={f.id} className="flex items-center gap-3 border-t border-line py-2 first:border-t-0">
+                <button type="button" onClick={() => setFoodSheet(f)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left" aria-label={`Change ${f.name}`}>
+                  <Tile icon="food" seed={f.name} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{f.name}</span>
+                    {f.amount && <span className="block text-[13px] text-ink">{f.amount}</span>}
+                    <span className="block text-[13px] text-muted">
+                      {f.kcal} kcal · {f.protein} g protein
+                      {f.note && ` · ${f.note}`}
+                    </span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addMeal.mutate({ date, name: f.amount ? `${f.name} (${f.amount})`.slice(0, 120) : f.name, slot: defaultKind(), kcal: f.kcal, protein: f.protein })}
+                  className="min-h-9 flex-none cursor-pointer rounded-full border border-accent px-3 text-xs font-bold text-accent"
+                  aria-label={`Log ${f.name} for ${date === today() ? "today" : "this day"}`}
+                >
+                  Log it
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Button block onClick={() => setFoodSheet("new")}>
+          <Icon name="plus" className="size-[18px]" />
+          Add a food
+        </Button>
+      </Card>
+
       <Card title="Day so far" icon="chart">
         <Meter label="Calories" value={eaten.kcal} target={target} unit="kcal" limit />
         <Meter label="Protein" value={eaten.protein} target={proteinTarget} unit="g" />
@@ -245,6 +285,7 @@ export default function FoodPage() {
         </Button>
       </Card>
 
+      {foodSheet && <SavedFoodSheet food={foodSheet === "new" ? null : foodSheet} onClose={() => setFoodSheet(null)} />}
       {adding && <AddFood date={date} recent={recent} onClose={() => setAdding(false)} />}
       {slotSheet && <DietSlotSheet slot={slotSheet === "new" ? null : slotSheet} onClose={() => setSlotSheet(null)} />}
     </>

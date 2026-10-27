@@ -42,3 +42,20 @@ export class SetPlannedMealDto {
   @IsBoolean()
   eaten: boolean;
 }
+
+export class SaveFoodDto {
+  @IsString() @MinLength(1) @MaxLength(120)
+  name: string;
+
+  @IsOptional() @IsString() @MaxLength(200)
+  amount?: string;
+
+  @IsInt() @Min(0) @Max(10000)
+  kcal: number;
+
+  @IsNumber({ maxDecimalPlaces: 1 }) @Min(0) @Max(1000)
+  protein: number;
+
+  @IsOptional() @IsString() @MaxLength(1000)
+  note?: string;
+}

@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, UserId } from '../auth/auth.guard';
 import { DayRangeDto } from '../common/day';
-import { AddMealDto, SaveDietItemDto, SaveDietSlotDto, SetPlannedMealDto } from './food.dto';
+import { AddMealDto, SaveDietItemDto, SaveDietSlotDto, SaveFoodDto, SetPlannedMealDto } from './food.dto';
 import { FoodService } from './food.service';
 
 /** The diet plan (planned meals per weekday) and the meals actually eaten. */
@@ -60,5 +60,26 @@ export class FoodController {
   @Put('meals/planned/:date/:slotId')
   setPlanned(@UserId() userId: string, @Param('date') date: string, @Param('slotId') slotId: string, @Body() body: SetPlannedMealDto) {
     return this.food.setPlanned(userId, date, slotId, body.eaten);
+  }
+
+  @Get('foods')
+  foods(@UserId() userId: string) {
+    return this.food.foods(userId);
+  }
+
+  @Post('foods')
+  addFood(@UserId() userId: string, @Body() body: SaveFoodDto) {
+    return this.food.addFood(userId, body);
+  }
+
+  @Patch('foods/:id')
+  updateFood(@UserId() userId: string, @Param('id') id: string, @Body() body: SaveFoodDto) {
+    return this.food.updateFood(userId, id, body);
+  }
+
+  @Delete('foods/:id')
+  @HttpCode(204)
+  async removeFood(@UserId() userId: string, @Param('id') id: string) {
+    await this.food.removeFood(userId, id);
   }
 }
