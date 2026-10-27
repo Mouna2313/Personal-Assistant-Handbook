@@ -14,6 +14,7 @@
     "prisma:studio": "prisma studio",
     "data:import": "node scripts/import-export.mjs",
     "data:migrate": "node scripts/migrate-documents.mjs",
+    "set-password": "node scripts/set-password.mjs",
     "seed:test-user": "node scripts/seed-test-user.mjs"
   },
   "dependencies": {
