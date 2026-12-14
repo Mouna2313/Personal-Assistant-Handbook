@@ -8,6 +8,7 @@ import {
   debtTotals,
   firstDueFor,
   instalmentsLeft,
+  interestSoFar,
   moneyFormatter,
   nextDue,
   payoffPlan,
@@ -35,6 +36,7 @@ function DebtCard({ debt, setup, format, onSheet }: { debt: Debt; setup: Finance
   const owe = debt.direction === "owe";
   const due = debt.emiDay && !debt.closedOn && debt.outstanding > 0 ? nextDue(debt.emiDay, today()) : null;
   const left = debt.emiAmount ? instalmentsLeft(debt.outstanding, debt.interestRate, debt.emiAmount) : null;
+  const building = interestSoFar(debt, today());
   const plan = owe && debt.emiAmount && !debt.closedOn ? payoffPlan(debt.outstanding, debt.interestRate, debt.emiAmount, firstDueFor(debt, today())) : null;
   const live = entries.filter((t) => !t.deletedAt);
 
@@ -57,6 +59,22 @@ function DebtCard({ debt, setup, format, onSheet }: { debt: Debt; setup: Finance
         {left !== null && left > 0 && ` About ${plan?.count || left} instalments left.`}
         {left === null && debt.emiAmount && " The instalment does not cover the interest, so it would never be paid off."}
       </p>
+      {building && (
+        <div className="grid grid-cols-3 gap-2 rounded-xl border border-line bg-bg p-3 text-[13px]">
+          <div>
+            <div className="text-muted">Interest so far</div>
+            <div className="font-semibold tabular-nums">{format(building.soFar)}</div>
+          </div>
+          <div>
+            <div className="text-muted">To clear today</div>
+            <div className="font-semibold tabular-nums">{format(building.clearToday)}</div>
+          </div>
+          <div>
+            <div className="text-muted">Grows by</div>
+            <div className="font-semibold tabular-nums">{format(building.perMonth)}/mo</div>
+          </div>
+        </div>
+      )}
       {plan && plan.last && (
         <div className="grid grid-cols-3 gap-2 rounded-xl border border-line bg-bg p-3 text-[13px]">
           <div>
@@ -129,8 +147,10 @@ export default function DebtsPage() {
     .map((d) => payoffPlan(d.outstanding, d.interestRate, d.emiAmount ?? 0, firstDueFor(d, today())))
     .filter((p) => p !== null);
   const allInterest = sum(plans.map((p) => p.interest));
-  // Everything owed now, plus the interest still to come on loans paid by instalment.
-  const allTotal = sum([owe, allInterest]);
+  // Interest already built up on loans with no instalment, such as a pledge.
+  const builtUp = sum(debts.map((d) => interestSoFar(d, today())?.soFar ?? 0));
+  // Everything owed now, plus the interest built up and still to come on loans paid by instalment.
+  const allTotal = sum([owe, builtUp, allInterest]);
   const lastEnd = plans.map((p) => p.last ?? "").sort().at(-1);
   const list = debts.filter((d) => (view === "closed" ? !!d.closedOn : !d.closedOn && d.direction === view));
 
@@ -148,7 +168,8 @@ export default function DebtsPage() {
       </div>
       {allInterest > 0 && lastEnd && (
         <p className="text-center text-[14px]">
-          With interest, about <b className="tabular-nums">{format(allTotal)}</b> is still to pay, {format(allInterest)} of it interest still to come on your EMIs. The last EMI ends in{" "}
+          With interest, about <b className="tabular-nums">{format(allTotal)}</b> is still to pay: {builtUp > 0 ? `${format(builtUp)} of interest built up on your pledges so far, and ` : ""}
+          {format(allInterest)} of interest still to come on your EMIs. The last EMI ends in{" "}
           <b>{formatDay(lastEnd, { month: "long", year: "numeric" })}</b>.
         </p>
       )}

@@ -477,6 +477,18 @@ export function payoffPlan(outstanding: number, ratePercent: number | null, inst
   return { count, interest: Math.round(interest * 100) / 100, total: Math.round((outstanding + interest) * 100) / 100, last: toDay(last) };
 }
 
+/**
+ * Interest building up on a loan with a rate but no instalment, such as a pledge at a pawn store: simple interest on
+ * what is left, from the start date to `on`. Null when it has no rate, has an instalment, or nothing is left.
+ */
+export function interestSoFar(debt: Debt, on: string) {
+  if (debt.direction !== "owe" || debt.emiAmount || !debt.interestRate || debt.outstanding <= 0 || debt.closedOn) return null;
+  const days = Math.max(0, Math.round((fromDay(on).getTime() - fromDay(debt.startDate).getTime()) / 86400000));
+  const yearly = (debt.outstanding * debt.interestRate) / 100;
+  const soFar = Math.round(((yearly * days) / 365) * 100) / 100;
+  return { soFar, perMonth: Math.round((yearly / 12) * 100) / 100, clearToday: Math.round((debt.outstanding + soFar) * 100) / 100 };
+}
+
 /** When the next instalment falls: by its due day, or else a month after the last payment. */
 export function firstDueFor(debt: Debt, from: string) {
   if (debt.emiDay) return nextDue(debt.emiDay, from);
