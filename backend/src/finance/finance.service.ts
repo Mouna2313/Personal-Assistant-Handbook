@@ -679,11 +679,13 @@ export class FinanceService {
     const to = parseDay(query.to);
     if (to < from) throw new BadRequestException('The end date is before the start date');
     const where = { userId, deletedAt: null, kind: { in: ['expense', 'income'] }, date: { gte: from, lte: to } };
-    const [byCategory, byDay, debtRows, debts] = await Promise.all([
+    const [byCategory, byDay, debtRows, debts, loanInterest] = await Promise.all([
       this.prisma.transaction.groupBy({ by: ['kind', 'categoryId'], where, _sum: { amount: true }, _count: true }),
       this.prisma.transaction.groupBy({ by: ['kind', 'date'], where, _sum: { amount: true }, orderBy: { date: 'asc' } }),
       this.prisma.transaction.groupBy({ by: ['debtId', 'direction'], where: { userId, deletedAt: null, kind: 'debt', date: { gte: from, lte: to } }, _sum: { amount: true } }),
       this.prisma.debt.findMany({ where: { userId }, select: { id: true, direction: true } }),
+      // Interest paid on loans, per category, so it can be shown with the principal as one line.
+      this.prisma.transaction.groupBy({ by: ['categoryId'], where: { ...where, kind: 'expense', debtId: { not: null } }, _sum: { amount: true } }),
     ]);
     const total = (kind: string) => byCategory.filter((r) => r.kind === kind).reduce((sum, r) => sum.add(r._sum.amount ?? 0), new Decimal(0));
     // Money that moved for debts: not spending or income, but it still left or reached the accounts.
@@ -694,7 +696,13 @@ export class FinanceService {
       to: query.to,
       income: money(total('income')),
       expense: money(total('expense')),
-      debts: { repaid: money(debtSum('owe', 'out')), borrowed: money(debtSum('owe', 'in')), lent: money(debtSum('owed', 'out')), paidBack: money(debtSum('owed', 'in')) },
+      debts: {
+        repaid: money(debtSum('owe', 'out')),
+        borrowed: money(debtSum('owe', 'in')),
+        lent: money(debtSum('owed', 'out')),
+        paidBack: money(debtSum('owed', 'in')),
+        interest: loanInterest.map((r) => ({ categoryId: r.categoryId, total: money(r._sum.amount ?? new Decimal(0)) })),
+      },
       byCategory: byCategory.map((r) => ({ kind: r.kind, categoryId: r.categoryId, total: money(r._sum.amount ?? new Decimal(0)), count: r._count })),
       byDay: byDay.map((r) => ({ kind: r.kind, date: dayString(r.date), total: money(r._sum.amount ?? new Decimal(0)) })),
     };

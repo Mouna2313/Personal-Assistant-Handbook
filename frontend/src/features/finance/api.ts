@@ -106,7 +106,7 @@ export interface Summary {
   income: number;
   expense: number;
   /** Money that moved for debts in the range: loan principal repaid, more borrowed, money lent and paid back to you. */
-  debts?: { repaid: number; borrowed: number; lent: number; paidBack: number };
+  debts?: { repaid: number; borrowed: number; lent: number; paidBack: number; interest?: { categoryId: string | null; total: number }[] };
   byCategory: { kind: CategoryKind; categoryId: string | null; total: number; count: number }[];
   byDay: { kind: CategoryKind; date: string; total: number }[];
 }
@@ -352,6 +352,24 @@ export function totalsByTop(summary: Summary | undefined, categories: Category[]
     totals.set(key, entry);
   }
   return [...totals.values()].sort((a, b) => b.total - a.total);
+}
+
+/**
+ * Spending per main category with loans as one line: the interest paid on loans comes out of its category and goes,
+ * with the principal repaid, into "Loans & EMIs". The shares are of everything paid out, spending and principal.
+ */
+export function paidOutByTop(summary: Summary | undefined, categories: Category[]) {
+  const rows: { category: Category | undefined; total: number; loans?: boolean }[] = totalsByTop(summary, categories, "expense");
+  const interest = summary?.debts?.interest ?? [];
+  for (const row of interest) {
+    const top = topOf(categories, row.categoryId);
+    const entry = rows.find((r) => (r.category?.id ?? null) === (top?.id ?? null));
+    if (entry) entry.total = sum([entry.total, -row.total]);
+  }
+  const loans = sum([summary?.debts?.repaid ?? 0, ...interest.map((r) => r.total)]);
+  const list = rows.filter((r) => r.total > 0.005);
+  if (loans > 0) list.push({ category: undefined, total: loans, loans: true });
+  return { rows: list.sort((a, b) => b.total - a.total), base: sum([summary?.expense ?? 0, summary?.debts?.repaid ?? 0]) };
 }
 
 /** Spent against a budget: the category with its subcategories, or everything for the overall budget. */

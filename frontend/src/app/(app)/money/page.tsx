@@ -12,7 +12,7 @@ import {
   spentAgainst,
   leftOver,
   sum,
-  totalsByTop,
+  paidOutByTop,
   useDebts,
   useFinance,
   useSummary,
@@ -49,7 +49,7 @@ export default function MoneyPage() {
   const expense = summary?.expense ?? 0;
   const { left: saved, repaid, lentNet } = leftOver(summary);
   const overall = setup.budgets.find((b) => b.categoryId === null);
-  const spending = totalsByTop(summary, setup.categories, "expense");
+  const paidOut = paidOutByTop(summary, setup.categories);
   const isCurrent = dates.isCurrent;
   const owing = debtTotals(debts);
   const openDebts = debts.filter((d) => !d.closedOn);
@@ -194,43 +194,34 @@ export default function MoneyPage() {
           </Card>
 
           <Card title="Spending by category" icon="chart" aside={period.label}>
-            {spending.length === 0 ? (
+            {paidOut.rows.length === 0 ? (
               <Empty>Nothing spent {isMonth ? "in this month" : "in these dates"} yet.</Empty>
             ) : (
               <ul className="flex flex-col gap-3">
-                {spending.map(({ category, total: spent }) => {
-                  const budget = isMonth ? setup.budgets.find((b) => b.categoryId === (category?.id ?? "__none")) : undefined;
+                {paidOut.rows.map(({ category, total: spent, loans }) => {
+                  const budget = isMonth && !loans ? setup.budgets.find((b) => b.categoryId === (category?.id ?? "__none")) : undefined;
                   const used = budget ? spentAgainst(summary, setup.categories, budget.categoryId) : spent;
+                  const href = loans ? "/money/debts" : `/money/transactions?category=${category?.id ?? ""}&from=${period.from}&to=${period.to}`;
                   return (
-                    <li key={category?.id ?? "none"}>
-                      <Link href={`/money/transactions?category=${category?.id ?? ""}&from=${period.from}&to=${period.to}`} className="flex flex-col gap-1.5">
+                    <li key={loans ? "loans" : (category?.id ?? "none")}>
+                      <Link href={href} className="flex flex-col gap-1.5">
                         <span className="flex items-baseline justify-between gap-2 text-[14px]">
-                          <span className="font-semibold">{category?.name ?? "Not sorted"}</span>
+                          <span className="font-semibold">{loans ? "Loans & EMIs" : (category?.name ?? "Not sorted")}</span>
                           <span className="tabular-nums text-muted">
                             <b className="text-ink">{format(spent)}</b>
-                            {budget ? ` of ${format(budget.amount)}` : expense ? ` · ${Math.round((spent / expense) * 100)}%` : ""}
+                            {budget ? ` of ${format(budget.amount)}` : paidOut.base ? ` · ${Math.round((spent / paidOut.base) * 100)}%` : ""}
                           </span>
                         </span>
-                        <Bar value={budget ? used : spent} max={budget ? budget.amount : expense} over={!!budget && used > budget.amount} />
+                        <Bar value={budget ? used : spent} max={budget ? budget.amount : paidOut.base} over={!!budget && used > budget.amount} />
+                        {loans && <span className="text-[13px] text-muted">{format(repaid)} off what you owe and {format(sum([spent, -repaid]))} interest. Only the interest counts as spending.</span>}
                       </Link>
                     </li>
                   );
                 })}
                 {repaid > 0 && (
-                  <li className="border-t border-line pt-3">
-                    <Link href="/money/debts" className="flex items-baseline justify-between gap-2 text-[14px]">
-                      <span>
-                        <span className="font-semibold">Loan principal repaid</span>
-                        <span className="block text-[13px] text-muted">Not spending: it brings down what you owe. The interest is in Loan & card interest above.</span>
-                      </span>
-                      <b className="tabular-nums">{format(repaid)}</b>
-                    </Link>
-                  </li>
-                )}
-                {repaid > 0 && (
-                  <li className="flex items-baseline justify-between gap-2 text-[14px]">
+                  <li className="flex items-baseline justify-between gap-2 border-t border-line pt-3 text-[14px]">
                     <span className="text-muted">Paid out in all</span>
-                    <b className="tabular-nums">{format(sum([expense, repaid]))}</b>
+                    <b className="tabular-nums">{format(paidOut.base)}</b>
                   </li>
                 )}
               </ul>
