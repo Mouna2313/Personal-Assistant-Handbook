@@ -128,8 +128,9 @@ export default function DebtsPage() {
     .filter((d) => d.direction === "owe" && !d.closedOn && d.emiAmount)
     .map((d) => payoffPlan(d.outstanding, d.interestRate, d.emiAmount ?? 0, firstDueFor(d, today())))
     .filter((p) => p !== null);
-  const allTotal = sum(plans.map((p) => p.total));
   const allInterest = sum(plans.map((p) => p.interest));
+  // Everything owed now, plus the interest still to come on loans paid by instalment.
+  const allTotal = sum([owe, allInterest]);
   const lastEnd = plans.map((p) => p.last ?? "").sort().at(-1);
   const list = debts.filter((d) => (view === "closed" ? !!d.closedOn : !d.closedOn && d.direction === view));
 
@@ -145,9 +146,9 @@ export default function DebtsPage() {
         <Stat value={format(owed)} label="Owed to you" />
         <Stat value={format(monthlyEmi)} label="Instalments a month" />
       </div>
-      {allTotal > 0 && lastEnd && (
+      {allInterest > 0 && lastEnd && (
         <p className="text-center text-[14px]">
-          With interest, about <b className="tabular-nums">{format(allTotal)}</b> is still to pay on your loans, {format(allInterest)} of it interest. The last one ends in{" "}
+          With interest, about <b className="tabular-nums">{format(allTotal)}</b> is still to pay, {format(allInterest)} of it interest still to come on your EMIs. The last EMI ends in{" "}
           <b>{formatDay(lastEnd, { month: "long", year: "numeric" })}</b>.
         </p>
       )}
