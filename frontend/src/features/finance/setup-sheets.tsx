@@ -4,10 +4,13 @@ import { useState } from "react";
 import { Icon } from "@/components/icons";
 import { Button, Chips, Field, FormMessage, Group, Select } from "@/components/ui";
 import { Sheet } from "@/components/ui/sheet";
+import { today } from "@/lib/dates";
 import {
+  moneyFormatter,
   MONEY_ICONS,
   moneyIcon,
   parseAmount,
+  useCheckBalance,
   useRemoveAccount,
   useRemoveAccountType,
   useRemoveCategory,
@@ -93,11 +96,13 @@ export function AccountTypeSheet({ type, onClose }: { type: AccountType | null; 
   const [name, setName] = useState(type?.name ?? "");
   const [icon, setIcon] = useState(type?.icon ?? "wallet");
   const [available, setAvailable] = useState(type?.available ?? true);
+  const [credit, setCredit] = useState(type?.credit ?? false);
   const [error, setError] = useState("");
 
   const submit = () => {
     if (!name.trim()) return setError("Give it a name, for example Credit card or Savings.");
-    save.mutate({ id: type?.id, name: name.trim(), icon, available }, { onSuccess: onClose, onError: (e) => setError(e.message) });
+    // A card's balance is money owed, never money to spend.
+    save.mutate({ id: type?.id, name: name.trim(), icon, available: credit ? false : available, credit }, { onSuccess: onClose, onError: (e) => setError(e.message) });
   };
 
   return (
@@ -107,17 +112,35 @@ export function AccountTypeSheet({ type, onClose }: { type: AccountType | null; 
       footer={<Footer onClose={onClose} onSave={submit} busy={save.isPending} onRemove={type ? () => remove.mutate(type.id, { onSuccess: onClose, onError: (e) => setError(e.message) }) : undefined} />}
     >
       <Field id="type-name" label="Name" placeholder="For example Bank, Cash, Wallet or Reserve" value={name} onChange={(e) => setName(e.target.value)} />
-      <Group label="Counts as money available to spend">
+      <Group label="Is it a credit card?">
         <Chips
-          label="Counts as available"
+          label="Credit card"
           options={[
-            { value: "yes", label: "Yes" },
-            { value: "no", label: "No, keep it aside" },
+            { value: "no", label: "No" },
+            { value: "yes", label: "Yes, a credit card" },
           ]}
-          value={available ? "yes" : "no"}
-          onToggle={(v) => setAvailable(v === "yes")}
+          value={credit ? "yes" : "no"}
+          onToggle={(v) => setCredit(v === "yes")}
         />
       </Group>
+      {credit ? (
+        <p className="text-[13px] text-muted">
+          Record card purchases as spending from the card, so they land in the right categories. Paying the card bill is a transfer from your bank to the card, so it is never counted twice. What you
+          owe on cards is shown with your debts.
+        </p>
+      ) : (
+        <Group label="Counts as money available to spend">
+          <Chips
+            label="Counts as available"
+            options={[
+              { value: "yes", label: "Yes" },
+              { value: "no", label: "No, keep it aside" },
+            ]}
+            value={available ? "yes" : "no"}
+            onToggle={(v) => setAvailable(v === "yes")}
+          />
+        </Group>
+      )}
       <IconPicker value={icon} onChange={setIcon} />
       <FormMessage text={error} />
     </Sheet>
@@ -132,7 +155,11 @@ export function AccountSheet({ setup, account, onClose }: { setup: FinanceSetup;
   const [typeId, setTypeId] = useState(account?.typeId ?? setup.accountTypes[0]?.id ?? "");
   const [opening, setOpening] = useState(account ? String(account.openingBalance) : "");
   const [color, setColor] = useState(account?.color ?? "");
+  const [goal, setGoal] = useState(account?.goalAmount ? String(account.goalAmount) : "");
+  const [goalName, setGoalName] = useState(account?.goalName ?? "");
+  const [goalDate, setGoalDate] = useState(account?.goalDate ?? "");
   const [error, setError] = useState("");
+  const isCredit = !!setup.accountTypes.find((t) => t.id === typeId)?.credit;
 
   const submit = () => {
     if (!name.trim()) return setError("Give the account a name, for example HDFC savings.");
@@ -140,7 +167,12 @@ export function AccountSheet({ setup, account, onClose }: { setup: FinanceSetup;
     const text = opening.replace(/[,\s]/g, "");
     const value = text === "" ? 0 : Number(text);
     if (!Number.isFinite(value)) return setError("Enter the opening balance as a number. Use a minus sign for money owed.");
-    save.mutate({ id: account?.id, name: name.trim(), typeId, openingBalance: Math.round(value * 100) / 100, color }, { onSuccess: onClose, onError: (e) => setError(e.message) });
+    const goalAmount = goal.trim() && !isCredit ? parseAmount(goal) : null;
+    if (goal.trim() && !isCredit && goalAmount === null) return setError("Enter the goal as an amount, for example 1,00,000, or leave it empty.");
+    save.mutate(
+      { id: account?.id, name: name.trim(), typeId, openingBalance: Math.round(value * 100) / 100, color, goalAmount, goalName: goalName.trim(), goalDate: goalAmount && goalDate ? goalDate : null },
+      { onSuccess: onClose, onError: (e) => setError(e.message) },
+    );
   };
 
   return (
@@ -173,10 +205,64 @@ export function AccountSheet({ setup, account, onClose }: { setup: FinanceSetup;
         value={opening}
         onChange={(e) => setOpening(e.target.value)}
       />
+      {!isCredit && (
+        <Group label="Savings goal">
+          <div className="flex gap-3">
+            <Field id="acc-goal" label={`Save up to (${setup.settings.currency})`} inputMode="decimal" placeholder="Optional" value={goal} onChange={(e) => setGoal(e.target.value)} />
+            <Field id="acc-goal-date" label="By" type="date" value={goalDate} onChange={(e) => setGoalDate(e.target.value)} />
+          </div>
+          {goal.trim() && <Field id="acc-goal-name" label="What it is for" placeholder="For example Emergency fund" value={goalName} onChange={(e) => setGoalName(e.target.value)} />}
+        </Group>
+      )}
       <ColorPicker value={color} onChange={setColor} />
+      {account && !account.archivedOn && <BalanceCheck setup={setup} account={account} />}
       {account && !account.archivedOn && <p className="text-[13px] text-muted">Removing an account with transactions keeps it, archived, so past months stay correct.</p>}
       <FormMessage text={error} />
     </Sheet>
+  );
+}
+
+/**
+ * Compares the account with what the bank, wallet or purse really shows. A difference is recorded as a
+ * balance check, which corrects the balance without counting as income or spending.
+ */
+function BalanceCheck({ setup, account }: { setup: FinanceSetup; account: Account }) {
+  const check = useCheckBalance();
+  const format = moneyFormatter(setup.settings);
+  const [actual, setActual] = useState("");
+  const [message, setMessage] = useState<{ text: string; ok: boolean }>({ text: "", ok: true });
+
+  const run = () => {
+    const t = actual.replace(/[,\s₹]/g, "");
+    const value = Number(t);
+    if (!t || !Number.isFinite(value)) return setMessage({ text: "Enter what your bank shows, for example 632.60.", ok: false });
+    check.mutate(
+      { id: account.id, balance: Math.round(value * 100) / 100, date: today() },
+      {
+        onSuccess: (r) =>
+          setMessage({
+            text:
+              r.difference === 0
+                ? "It matches. Nothing to correct."
+                : `Corrected by ${r.difference > 0 ? "+" : "−"}${format(Math.abs(r.difference))}. It is listed as a balance check, not as spending or income.`,
+            ok: true,
+          }),
+        onError: (e) => setMessage({ text: e.message, ok: false }),
+      },
+    );
+  };
+
+  return (
+    <Group label="Balance check">
+      <p className="text-[13px] text-muted">Daybook has {format(account.balance)}. Enter what your bank app or purse really shows to correct any difference.</p>
+      <div className="flex items-end gap-3">
+        <Field id="acc-actual" label={`Really has (${setup.settings.currency})`} inputMode="decimal" value={actual} onChange={(e) => setActual(e.target.value)} />
+        <Button onClick={run} disabled={check.isPending}>
+          Check
+        </Button>
+      </div>
+      <FormMessage text={message.text} ok={message.ok} />
+    </Group>
   );
 }
 

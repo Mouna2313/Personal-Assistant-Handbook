@@ -52,6 +52,7 @@ model User {
   transactionEvents TransactionEvent[]
   budgets           Budget[]
   debts             Debt[]
+  bills             Bill[]
 }
 
 /// One person's goals and daily targets. Created with defaults the first time it is read.
@@ -456,7 +457,7 @@ model FinanceSettings {
   currency      String   @default("INR")
   /// How numbers are written, such as "en-IN" for 1,50,000.
   locale        String   @default("en-IN")
-  /// The day a month starts on, 1 to 28, for people paid on a fixed day.
+  /// The day a month starts on, 1 to 28, for people paid on a fixed day, or 0 for salary day: the last working day.
   monthStartDay Int      @default(1)
   updatedAt     DateTime @updatedAt
 
@@ -473,6 +474,8 @@ model AccountType {
   icon      String  @default("wallet")
   /// Whether money in these accounts counts as available to spend. A reserve or savings pot may not.
   available Boolean @default(true)
+  /// A credit card or another account whose balance below zero is money owed, paid off by a transfer.
+  credit    Boolean @default(false)
   position  Int     @default(0)
 
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -491,11 +494,16 @@ model Account {
   position       Int       @default(0)
   /// Removing an account that has transactions archives it, so its history stays.
   archivedOn     DateTime? @db.Date
+  /// A savings goal for this account: the amount to reach, what it is for, and by when.
+  goalAmount     Decimal?  @db.Decimal(14, 2)
+  goalName       String    @default("")
+  goalDate       DateTime? @db.Date
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   type         AccountType   @relation(fields: [typeId], references: [id], onDelete: NoAction)
   transactions Transaction[] @relation("fromAccount")
   transfersIn  Transaction[] @relation("toAccount")
+  bills        Bill[]
 
   @@index([userId])
 }
@@ -532,7 +540,8 @@ model Transaction {
   id          String    @id @default(cuid())
   userId      String
   date        DateTime  @db.Date
-  /// "expense", "income", "transfer", or "debt" for money moving in or out of an account against a debt
+  /// "expense", "income", "transfer", "debt" for money moving in or out of an account against a debt,
+  /// or "adjustment" from a balance check, so the balance matches the bank. Only expense and income are spending and income.
   kind        String
   /// Always positive. The kind says which way it goes.
   amount      Decimal   @db.Decimal(14, 2)
@@ -540,13 +549,15 @@ model Transaction {
   /// The account money moved into, for a transfer.
   toAccountId String?
   categoryId  String?
+  /// The repeating bill or EMI this pays, when it was recorded as one.
+  billId      String?
   /// Who it was paid to or received from, such as a shop or a person.
   payee       String    @default("")
   note        String    @default("")
   tags        String[]  @default([])
   /// The debt this belongs to: a "debt" row is borrowing, lending or a repayment; an expense or income row is its interest.
   debtId      String?
-  /// For a "debt" row: "in" when money came into the account, "out" when it left.
+  /// For a "debt" or "adjustment" row: "in" when money came into the account, "out" when it left.
   direction   String?
   deletedAt   DateTime?
   createdAt   DateTime  @default(now())
@@ -557,11 +568,42 @@ model Transaction {
   toAccount Account?           @relation("toAccount", fields: [toAccountId], references: [id], onDelete: NoAction)
   category  Category?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   debt      Debt?              @relation(fields: [debtId], references: [id], onDelete: NoAction)
+  bill      Bill?              @relation(fields: [billId], references: [id], onDelete: SetNull)
   events    TransactionEvent[]
 
   @@index([userId, date])
   @@index([userId, accountId])
   @@index([debtId])
+  @@index([billId])
+}
+
+/**
+ * Something paid every month, such as rent, an EMI or a subscription. Paying it records a transaction,
+ * or a repayment when it is the instalment of a debt.
+ */
+model Bill {
+  id         String   @id @default(cuid())
+  userId     String
+  name       String
+  amount     Decimal  @db.Decimal(14, 2)
+  /// The day of the month it is due, 1 to 31. In a shorter month it falls on the last day.
+  dueDay     Int
+  accountId  String?
+  categoryId String?
+  /// When it is a debt's instalment, paying it repays the debt.
+  debtId     String?
+  note       String   @default("")
+  /// A bill no longer paid is stopped rather than deleted, so its history stays.
+  active     Boolean  @default(true)
+  position   Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account      Account?      @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  debt         Debt?         @relation(fields: [debtId], references: [id], onDelete: SetNull)
+  transactions Transaction[]
+
+  @@index([userId])
 }
 
 /**
@@ -631,6 +673,7 @@ model Debt {
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   transactions Transaction[]
+  bills        Bill[]
 
   @@index([userId])
 }

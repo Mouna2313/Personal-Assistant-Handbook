@@ -2,12 +2,20 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { IconName } from "@/components/icons";
-import { api } from "@/lib/api";
+import { api, uploadTo } from "@/lib/api";
 import { addDays, formatDay, fromDay, toDay } from "@/lib/dates";
 import { useAction, useLoad } from "@/lib/query";
+import { dueDateIn } from "./readers";
 
-/** "debt" is money moving against a loan or money lent. It is added from Debts, never from the transaction form. */
-export type TransactionKind = "expense" | "income" | "transfer" | "debt";
+export { dueDateIn, parseBankMessage, parseDate, parseSignedAmount } from "./readers";
+
+/**
+ * "debt" is money moving against a loan or money lent, added from Debts. "adjustment" comes from a balance check.
+ * Neither is added from the transaction form, and neither is income or spending.
+ */
+export type TransactionKind = "expense" | "income" | "transfer" | "debt" | "adjustment";
+/** The kinds the transaction form adds and changes. */
+export type FormKind = "expense" | "income" | "transfer";
 export type CategoryKind = "expense" | "income";
 
 export interface FinanceSettings {
@@ -22,6 +30,8 @@ export interface AccountType {
   icon: string;
   /** Whether its accounts count as money available to spend. */
   available: boolean;
+  /** A credit card: a balance below zero is money owed on the card. */
+  credit: boolean;
 }
 
 export interface Account {
@@ -32,6 +42,10 @@ export interface Account {
   color: string;
   archivedOn: string | null;
   balance: number;
+  /** A savings goal: the amount to reach, what it is for, and by when. */
+  goalAmount: number | null;
+  goalName: string;
+  goalDate: string | null;
 }
 
 export interface Category {
@@ -70,12 +84,21 @@ export interface Transaction {
   note: string;
   tags: string[];
   debtId: string | null;
-  /** For a "debt" row: "in" when money came into the account, "out" when it left. */
+  /** The repeating bill this paid, if it was recorded as one. */
+  billId: string | null;
+  /** For a "debt" or "adjustment" row: "in" when money came into the account, "out" when it left. */
   direction: "in" | "out" | null;
   deletedAt: string | null;
 }
 
-export type TransactionInput = Omit<Transaction, "id" | "deletedAt" | "debtId" | "direction">;
+export type TransactionInput = Omit<Transaction, "id" | "deletedAt" | "debtId" | "billId" | "direction" | "kind"> & {
+  kind: FormKind;
+  /** Only when adding spending: part of it was for this person, who owes it back. */
+  splitName?: string;
+  splitAmount?: number;
+  /** Only when adding income: someone paying back what they owe, which repays that debt. */
+  repaysDebtId?: string;
+};
 
 export interface Summary {
   from: string;
@@ -94,7 +117,7 @@ export interface HistoryEvent {
   at: string;
 }
 
-export const KINDS: { value: Exclude<TransactionKind, "debt">; label: string }[] = [
+export const KINDS: { value: FormKind; label: string }[] = [
   { value: "expense", label: "Spent" },
   { value: "income", label: "Received" },
   { value: "transfer", label: "Transfer" },
@@ -113,12 +136,14 @@ const SUMMARY = "finance-summary";
 const DELETED = "finance-deleted";
 const DEBTS = "finance-debts";
 const DEBT_ENTRIES = "finance-debt-entries";
+const BILLS = "finance-bills";
+const PAYEES = "finance-payees";
 
 /** Settings, account types, accounts with balances, categories and budgets. */
 export const useFinance = () => useLoad<FinanceSetup>(SETUP, "/finance/setup");
 
 /** Anything that changes money changes balances, lists and totals, so all of them are loaded again. */
-const ALL = [SETUP, TRANSACTIONS, SUMMARY, DELETED, DEBTS, DEBT_ENTRIES];
+const ALL = [SETUP, TRANSACTIONS, SUMMARY, DELETED, DEBTS, DEBT_ENTRIES, BILLS, PAYEES];
 
 export interface TransactionFilter {
   from?: string;
@@ -164,7 +189,7 @@ export const useRestoreTransaction = () => useAction<string, Transaction>((id) =
 export const useSaveSettings = () => useAction<Partial<FinanceSettings>, FinanceSettings>((body) => api("/finance/settings", { method: "PATCH", body }), [SETUP]);
 
 export const useSaveAccountType = () =>
-  useAction<{ id?: string; name: string; icon: string; available: boolean }, AccountType>(
+  useAction<{ id?: string; name: string; icon: string; available: boolean; credit: boolean }, AccountType>(
     ({ id, ...body }) => (id ? api(`/finance/account-types/${id}`, { method: "PATCH", body }) : api("/finance/account-types", { method: "POST", body })),
     [SETUP],
   );
@@ -172,7 +197,7 @@ export const useSaveAccountType = () =>
 export const useRemoveAccountType = () => useAction<string, void>((id) => api(`/finance/account-types/${id}`, { method: "DELETE" }), [SETUP]);
 
 export const useSaveAccount = () =>
-  useAction<{ id?: string; name: string; typeId: string; openingBalance: number; color: string }, Account>(
+  useAction<{ id?: string; name: string; typeId: string; openingBalance: number; color: string; goalAmount?: number | null; goalName?: string; goalDate?: string | null }, Account>(
     ({ id, ...body }) => (id ? api(`/finance/accounts/${id}`, { method: "PATCH", body }) : api("/finance/accounts", { method: "POST", body })),
     ALL,
   );
@@ -432,3 +457,110 @@ export function debtEntryLabel(debt: Debt | undefined, t: Transaction) {
   if (debt?.direction === "owed") return t.direction === "out" ? "Lent" : "Repaid to you";
   return t.direction === "in" ? "Borrowed" : "Repaid";
 }
+
+/* ---------------- bills and EMIs ---------------- */
+
+export interface Bill {
+  id: string;
+  name: string;
+  amount: number;
+  /** 1 to 31; in a shorter month it falls on the last day. */
+  dueDay: number;
+  accountId: string | null;
+  categoryId: string | null;
+  /** When it is a debt's instalment, paying it repays the debt. */
+  debtId: string | null;
+  note: string;
+  active: boolean;
+  /** The latest day it was paid in the dates asked about. */
+  paidOn: string | null;
+  paidAmount: number;
+}
+
+export type BillInput = Pick<Bill, "name" | "amount" | "dueDay" | "accountId" | "categoryId" | "debtId" | "note" | "active">;
+
+export function useBills(from: string, to: string) {
+  const path = `/finance/bills?from=${from}&to=${to}`;
+  return useQuery<Bill[]>({ queryKey: [BILLS, path], queryFn: () => api<Bill[]>(path) });
+}
+
+export const useSaveBill = () =>
+  useAction<{ id?: string } & BillInput, Bill>(({ id, ...body }) => (id ? api(`/finance/bills/${id}`, { method: "PATCH", body }) : api("/finance/bills", { method: "POST", body })), [BILLS]);
+
+export const useRemoveBill = () => useAction<string, { stopped: boolean }>((id) => api(`/finance/bills/${id}`, { method: "DELETE" }), [BILLS]);
+
+export const usePayBill = () =>
+  useAction<{ id: string; date: string; accountId: string; amount: number; interest?: number; interestCategoryId?: string }, Transaction[]>(
+    ({ id, ...body }) => api(`/finance/bills/${id}/pay`, { method: "POST", body }),
+    ALL,
+  );
+
+/**
+ * What can be spent safely until the next payday: money available now, less the bills still to pay this month,
+ * and that spread over the days left.
+ */
+export function safeToSpend(available: number, bills: Bill[], period: { from: string; to: string }, todayDay: string) {
+  const unpaid = bills.filter((b) => b.active && !b.paidOn && dueDateIn(b, period.from, period.to));
+  const due = sum(unpaid.map((b) => b.amount));
+  const safe = sum([available, -due]);
+  const daysLeft = Math.max(1, Math.round((fromDay(period.to).getTime() - fromDay(todayDay).getTime()) / 86400000) + 1);
+  return { unpaid, due, safe, daysLeft, perDay: Math.max(0, Math.floor(safe / daysLeft)) };
+}
+
+/* ---------------- balance check, payees and import ---------------- */
+
+export const useCheckBalance = () =>
+  useAction<{ id: string; balance: number; date: string }, { difference: number; transaction: Transaction | null }>(
+    ({ id, ...body }) => api(`/finance/accounts/${id}/check`, { method: "POST", body }),
+    ALL,
+  );
+
+export interface Payee {
+  payee: string;
+  kind: string;
+  categoryId: string | null;
+  accountId: string;
+  count: number;
+  last: string;
+  /** The amounts used most, most used first. */
+  amounts: number[];
+}
+
+export const usePayees = () => useLoad<Payee[]>(PAYEES, "/finance/payees");
+
+export interface SpreadsheetRead {
+  sheets: { name: string; rows: string[][] }[];
+}
+
+export const readSpreadsheet = (file: File) => uploadTo<SpreadsheetRead>("/finance/import/read", file, file.name);
+
+export interface ImportRow {
+  date: string;
+  kind: CategoryKind;
+  amount: number;
+  payee?: string;
+  category?: string;
+  account?: string;
+  note?: string;
+}
+
+export interface ImportResult {
+  created: number;
+  skipped: number;
+  newAccounts: string[];
+  newCategories: string[];
+}
+
+/** Sends rows in batches small enough for the server, adding up what each batch did. */
+export const useImportRows = () =>
+  useAction<{ rows: ImportRow[]; defaultAccountId?: string }, ImportResult>(async ({ rows, defaultAccountId }) => {
+    const total: ImportResult = { created: 0, skipped: 0, newAccounts: [], newCategories: [] };
+    for (let i = 0; i < rows.length; i += 500) {
+      const r = await api<ImportResult>("/finance/import", { method: "POST", body: { rows: rows.slice(i, i + 500), defaultAccountId } });
+      total.created += r.created;
+      total.skipped += r.skipped;
+      total.newAccounts.push(...r.newAccounts);
+      total.newCategories.push(...r.newCategories);
+    }
+    return total;
+  }, ALL);

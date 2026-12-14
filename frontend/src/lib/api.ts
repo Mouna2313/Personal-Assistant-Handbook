@@ -24,12 +24,15 @@ function failure(status: number, data: { message?: string | string[] } | null) {
 }
 
 /** Sends a picture to the server and returns where it now lives. */
-export async function uploadFile(file: Blob): Promise<{ id: string; url: string }> {
+export const uploadFile = (file: Blob): Promise<{ id: string; url: string }> => uploadTo("/files", file, "photo");
+
+/** Sends one file to an API path as the form field "file", and returns the answer. */
+export async function uploadTo<T>(path: string, file: Blob, name: string): Promise<T> {
   const form = new FormData();
-  form.append("file", file, "photo");
+  form.append("file", file, name);
   let res: Response;
   try {
-    res = await fetch("/api/files", { method: "POST", credentials: "same-origin", headers: dayHeader(), body: form });
+    res = await fetch(`/api${path}`, { method: "POST", credentials: "same-origin", headers: dayHeader(), body: form });
   } catch {
     throw new ApiError(0, "The server could not be reached. Check your connection and try again.");
   }

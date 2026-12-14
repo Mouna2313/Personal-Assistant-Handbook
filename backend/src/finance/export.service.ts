@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma.module';
 import { TransactionQueryDto } from './finance.dto';
 import { FinanceService } from './finance.service';
 
-const KIND_LABEL: Record<string, string> = { expense: 'Spent', income: 'Received', transfer: 'Transfer', debt: 'Debt' };
+const KIND_LABEL: Record<string, string> = { expense: 'Spent', income: 'Received', transfer: 'Transfer', debt: 'Debt', adjustment: 'Balance check' };
 const AMOUNT = '#,##0.00;[Red]-#,##0.00';
 /** "All time" starts here, as in the app. */
 const ALL_TIME_FROM = '2000-01-01';
@@ -114,10 +114,10 @@ export class FinanceExportService {
     for (const t of [...transactions].reverse()) {
       const c = category(t.categoryId);
       const parent = c?.parentId ? category(c.parentId) : undefined;
-      const sign = t.kind === 'income' || (t.kind === 'debt' && t.direction === 'in') ? 1 : t.kind === 'transfer' ? 1 : -1;
+      const sign = t.kind === 'income' || ((t.kind === 'debt' || t.kind === 'adjustment') && t.direction === 'in') ? 1 : t.kind === 'transfer' ? 1 : -1;
       tx.addRow({
         date: new Date(`${t.date}T00:00:00Z`),
-        kind: t.kind === 'debt' ? (t.direction === 'in' ? 'Debt, money in' : 'Debt, money out') : KIND_LABEL[t.kind],
+        kind: t.kind === 'debt' ? (t.direction === 'in' ? 'Debt, money in' : 'Debt, money out') : KIND_LABEL[t.kind] ?? t.kind,
         amount: sign * t.amount,
         account: account(t.accountId),
         to: account(t.toAccountId),

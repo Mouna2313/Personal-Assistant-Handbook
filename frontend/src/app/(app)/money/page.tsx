@@ -18,9 +18,11 @@ import {
   useTransactions,
   type Transaction,
 } from "@/features/finance/api";
+import { SafeToSpendCard } from "@/features/finance/bills-card";
 import { exportHref, RangePicker, RangeSummary, useDateRange } from "@/features/finance/range-picker";
 import { TransactionList } from "@/features/finance/transaction-list";
 import { TransactionSheet } from "@/features/finance/transaction-sheet";
+import { formatDay } from "@/lib/dates";
 
 export default function MoneyPage() {
   const { data: setup } = useFinance();
@@ -50,6 +52,10 @@ export default function MoneyPage() {
   const isCurrent = dates.isCurrent;
   const owing = debtTotals(debts);
   const openDebts = debts.filter((d) => !d.closedOn);
+  const creditTypes = new Set(setup.accountTypes.filter((t) => t.credit).map((t) => t.id));
+  // A card's balance below zero is what is owed on it.
+  const onCards = sum(accounts.filter((a) => creditTypes.has(a.typeId) && a.balance < 0).map((a) => -a.balance));
+  const goals = accounts.filter((a) => a.goalAmount && a.goalAmount > 0);
 
   return (
     <>
@@ -87,6 +93,8 @@ export default function MoneyPage() {
             Add a transaction
           </Button>
 
+          <SafeToSpendCard setup={setup} format={format} />
+
           <RangePicker state={dates} />
 
           <div className="grid grid-cols-3 gap-2.5">
@@ -112,7 +120,7 @@ export default function MoneyPage() {
                         <span className="block truncate font-semibold">{a.name}</span>
                         <span className="block text-[13px] text-muted">
                           {type.name}
-                          {!type.available && " · not counted as available"}
+                          {type.credit ? (a.balance < 0 ? " · owed on the card" : "") : !type.available && " · not counted as available"}
                         </span>
                       </span>
                       <span className={`flex-none font-semibold tabular-nums ${a.balance < 0 ? "text-bad" : ""}`}>{format(a.balance)}</span>
@@ -123,7 +131,41 @@ export default function MoneyPage() {
             </ul>
           </Card>
 
+          {goals.length > 0 && (
+            <Card title="Savings goals" icon="target">
+              <ul className="flex flex-col gap-3">
+                {goals.map((a) => {
+                  const goal = a.goalAmount!;
+                  const left = sum([goal, -Math.max(0, a.balance)]);
+                  const months = a.goalDate ? Math.max(1, (Number(a.goalDate.slice(0, 4)) - new Date().getFullYear()) * 12 + Number(a.goalDate.slice(5, 7)) - (new Date().getMonth() + 1)) : null;
+                  return (
+                    <li key={a.id} className="flex flex-col gap-1.5">
+                      <span className="flex items-baseline justify-between gap-2 text-[14px]">
+                        <span className="font-semibold">{a.goalName || a.name}</span>
+                        <span className="tabular-nums text-muted">
+                          <b className="text-ink">{format(Math.max(0, a.balance))}</b> of {format(goal)}
+                        </span>
+                      </span>
+                      <Bar value={Math.max(0, a.balance)} max={goal} />
+                      <span className="text-[13px] text-muted">
+                        {left <= 0
+                          ? "Reached. Well done."
+                          : `${format(left)} to go${a.goalName ? ` in ${a.name}` : ""}${months ? `: about ${format(Math.ceil(left / months))} a month to reach it by ${formatDay(a.goalDate!, { month: "short", year: "numeric" })}` : ""}.`}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
+          )}
+
           <Card title="Debts" icon="bank" aside={<Link href="/money/debts" className="font-semibold text-accent">{openDebts.length ? "Open" : "Add"}</Link>}>
+            {onCards > 0 && (
+              <p className="flex justify-between gap-2 text-[14px]">
+                <span>Owed on credit cards</span>
+                <b className="tabular-nums text-bad">{format(onCards)}</b>
+              </p>
+            )}
             {openDebts.length === 0 ? (
               <Empty>No loans, EMIs or money lent. Debts are kept apart from your accounts, so they never count as available money.</Empty>
             ) : (
@@ -180,8 +222,10 @@ export default function MoneyPage() {
 
       <nav aria-label="More about money" className="flex flex-col">
         {[
+          { href: "/money/bills", icon: "clock" as const, label: "Bills and EMIs every month" },
           { href: "/money/debts", icon: "bank" as const, label: "Debts: loans, EMIs and money lent" },
           { href: "/money/charts", icon: "chart" as const, label: "Charts and Excel download" },
+          { href: "/money/import", icon: "up" as const, label: "Import from Excel or CSV" },
           { href: "/money/setup", icon: "gear" as const, label: "Accounts, categories, budgets and currency" },
         ].map((l) => (
           <Link key={l.href} href={l.href} className="flex items-center justify-center gap-2 py-2 text-[14px] font-semibold text-accent">

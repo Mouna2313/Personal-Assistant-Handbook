@@ -154,7 +154,7 @@ DATABASE_URL="<neon connection string>" npm run data:import -- you@example.com .
 
 - `User`: one row per Google account.
 - `Profile`, `DayLog`, `WeightEntry`, `Measurement`, `DietSlot`, `Meal`, `PlanDay`, `ExerciseLog`, `ActivityLog`, `Routine`, `RoutineCheck`, `Medicine`, `DoseCheck`, `Book`, `BookNote`, `Photo`: one table per kind of record, used by the new app.
-- `FinanceSettings`, `AccountType`, `Account`, `Category`, `Transaction`, `TransactionEvent`, `Budget`, `Debt`: the Money section. See below.
+- `FinanceSettings`, `AccountType`, `Account`, `Category`, `Transaction`, `TransactionEvent`, `Budget`, `Debt`, `Bill`: the Money section. See below.
 - `Document`: the original app's JSON records, one per user, collection and id.
 - `StoredFile`: uploaded photos, stored in the database itself (up to 150 MB per account).
 
@@ -190,6 +190,10 @@ Every API route reads the signed-in user from the session cookie and only touche
 | `GET /api/finance/summary?from&to` | Income and spending by category and by day |
 | `/api/finance/debts` | Loans, EMIs and money lent: list, add, change, delete (only with nothing recorded), `PUT /:id/closed` |
 | `GET, POST /api/finance/debts/:id/entries` | Money moved against a debt: a repayment (principal plus interest) or more borrowed or lent |
+| `/api/finance/bills?from&to` | Bills and EMIs every month: list (with whether each was paid in those dates), add, change, `DELETE` (stops one that was paid), `POST /:id/pay` |
+| `POST /api/finance/accounts/:id/check` | Balance check: records the difference from what the account really holds as an adjustment |
+| `GET /api/finance/payees` | Payees used most, with the category, account and amounts used last |
+| `POST /api/finance/import/read`, `POST /api/finance/import` | Read an Excel or CSV file (up to 5 MB) into rows; add the checked rows, skipping ones already there |
 | `GET /api/finance/export?from&to&kind&accountId&categoryId&tag&q` | An Excel workbook for those dates and filters: summary, transactions, months, categories, accounts and debts |
 | `GET /api/docs/:collection` | Original app: list a collection's records |
 | `PUT /api/docs/:collection/:id` | Create or replace a record |
@@ -202,13 +206,31 @@ Every API route reads the signed-in user from the session cookie and only touche
 
 Everything is set up by the person, from **Money, Accounts, categories, budgets and currency**:
 
-- **Account types** such as Bank, Cash, Wallet or Reserve. A type can be kept out of "available" money, for a reserve or savings pot.
-- **Accounts**, each with an opening balance. Balances come from the opening balance and every transaction.
+- **Account types** such as Bank, Cash, Wallet or Savings. A type can be kept out of "available" money, for a reserve or savings pot. A type can be a **credit card**: card purchases are spending from the card, paying the card bill is a transfer from the bank, and a card balance below zero is shown as owed on cards, never as available.
+- **Accounts**, each with an opening balance. Balances come from the opening balance and every transaction. An account can have a **savings goal** (an amount, what it is for, and a date); the overview shows the progress and about how much a month reaches it in time.
+- **Balance check**, on an account's form: enter what the bank really shows and any difference is recorded as an `adjustment` transaction. It moves the balance but is never income or spending, and deleting it undoes the correction.
 - **Categories and subcategories** for spending and income, each with a picture and colour. A new account starts with a suggested set, which can be changed or removed.
 - **Monthly budgets**, for all spending or for one category with its subcategories.
 - **Currency, number style** (such as 1,50,000) **and the day a month starts**: the 1st, a fixed day such as the 25th, or salary day, the last working day of the month (the Friday before when the month ends on a weekend). With salary day, each month runs from one payday to the day before the next and is named after the month the salary is for. It is stored as `monthStartDay` 0.
 
-Only the kinds of transaction are fixed: spent, received, transfer and debt. A transfer moves money between two accounts and never counts as spending.
+Only the kinds of transaction are fixed: spent, received, transfer, debt and adjustment. A transfer moves money between two accounts and never counts as spending.
+
+Adding a transaction is quicker with:
+
+- **Often**: the payees used most, which fill in the category, account and usual amount. Typing a known payee fills in the rest too. Rows made by bills and debts are left out.
+- **Paste a bank or UPI message**: the amount, whether it is money in or out, the date and the payee are read from the text (`features/finance/readers.ts`), and a known payee such as "rapido rides" from a UPI handle becomes "Rapido".
+- **Part was for someone else**: only your share counts as spending, and their share is added to what they owe you under Debts (a debt with that name is used, or one is started).
+- **Is someone paying you back?**: money received from someone who owes you repays that debt instead of counting as income.
+
+### Bills and safe to spend
+
+**Money, Bills and EMIs** lists what comes every month, each with a usual amount and a due day (29 to 31 fall on the last day of shorter months). A bill can be a loan's EMI: paying it repays the debt, split into principal and interest. Paying a bill adds the transaction and ticks the bill off for the month.
+
+**Safe to spend**, on the overview and the bills screen, is the money available now less the bills not yet paid this month, with about how much a day that leaves until the month ends (payday, with a salary-day month).
+
+### Import
+
+**Money, Import from Excel or CSV** reads a workbook or a bank statement, guesses which column is the date, amount (or money out and money in), type, payee, category, account and note, and shows every row before adding it. Dates such as 14/12/2026, 14-Dec-26 and Excel day numbers are read with the day first. Transfers, totals and empty rows are skipped; categories and accounts are matched by name and added when missing. A row matching one already there (same day, kind, amount, account and payee) is skipped, so importing a file twice adds nothing.
 
 ### Debts and EMIs
 

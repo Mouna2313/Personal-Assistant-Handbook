@@ -29,6 +29,7 @@ const STARTER_ACCOUNT_TYPES = [
   { name: 'Cash', icon: 'cash', available: true },
   { name: 'Wallet', icon: 'wallet', available: true },
   { name: 'Reserve', icon: 'lock', available: false },
+  { name: 'Credit card', icon: 'card', available: false, credit: true },
 ];
 const STARTER_CATEGORIES: { kind: 'expense' | 'income'; name: string; icon: string; children?: string[] }[] = [
   { kind: 'expense', name: 'Food', icon: 'food', children: ['Groceries', 'Eating out'] },
@@ -46,7 +47,13 @@ const STARTER_CATEGORIES: { kind: 'expense' | 'income'; name: string; icon: stri
 
 const money = (d: Money) => d.toNumber();
 
-const typeView = (t: AccountType) => ({ id: t.id, name: t.name, icon: t.icon, available: t.available });
+/** A savings goal from the account form: a missing amount clears it. */
+const goalData = (dto: { goalAmount?: number | null; goalName?: string; goalDate?: string | null }) =>
+  dto.goalAmount === undefined
+    ? {}
+    : { goalAmount: dto.goalAmount, goalName: dto.goalAmount ? (dto.goalName?.trim() ?? '') : '', goalDate: dto.goalAmount && dto.goalDate ? parseDay(dto.goalDate) : null };
+
+const typeView = (t: AccountType) => ({ id: t.id, name: t.name, icon: t.icon, available: t.available, credit: t.credit });
 
 const categoryView = (c: Category) => ({
   id: c.id,
@@ -72,6 +79,7 @@ export const transactionView = (t: Transaction) => ({
   note: t.note,
   tags: t.tags,
   debtId: t.debtId,
+  billId: t.billId,
   direction: t.direction,
   deletedAt: t.deletedAt?.toISOString() ?? null,
   updatedAt: t.updatedAt.toISOString(),
@@ -166,7 +174,7 @@ export class FinanceService {
     const last = await this.prisma.accountType.aggregate({ where: { userId }, _max: { position: true } });
     return typeView(
       await this.prisma.accountType.create({
-        data: { userId, name, icon: dto.icon ?? 'wallet', available: dto.available ?? true, position: (last._max.position ?? -1) + 1 },
+        data: { userId, name, icon: dto.icon ?? 'wallet', available: dto.available ?? true, credit: dto.credit ?? false, position: (last._max.position ?? -1) + 1 },
       }),
     );
   }
@@ -175,7 +183,7 @@ export class FinanceService {
     await this.ownType(userId, id);
     const name = dto.name.trim();
     await this.uniqueTypeName(userId, name, id);
-    return typeView(await this.prisma.accountType.update({ where: { id }, data: { name, icon: dto.icon, available: dto.available } }));
+    return typeView(await this.prisma.accountType.update({ where: { id }, data: { name, icon: dto.icon, available: dto.available, credit: dto.credit } }));
   }
 
   async removeType(userId: string, id: string) {
@@ -189,7 +197,7 @@ export class FinanceService {
   /* ---------------- accounts ---------------- */
 
   /** Each account's balance now: opening balance, plus income and transfers in, minus spending and transfers out. */
-  private async balances(userId: string, accountId?: string): Promise<Map<string, Money>> {
+  async balances(userId: string, accountId?: string): Promise<Map<string, Money>> {
     const live = { userId, deletedAt: null };
     const [out, incoming, accounts] = await Promise.all([
       this.prisma.transaction.groupBy({ by: ['accountId', 'kind', 'direction'], where: { ...live, accountId }, _sum: { amount: true } }),
@@ -200,8 +208,9 @@ export class FinanceService {
     const add = (id: string | null, amount: Money) => id && result.has(id) && result.set(id, result.get(id)!.add(amount));
     for (const row of out) {
       const sum = row._sum.amount ?? new Decimal(0);
-      // Income and money coming in against a debt (borrowed, or repaid to you) add; the rest takes away.
-      add(row.accountId, row.kind === 'income' || (row.kind === 'debt' && row.direction === 'in') ? sum : sum.neg());
+      // Income, money coming in against a debt (borrowed, or repaid to you) and a balance check that found more add; the rest takes away.
+      const comesIn = row.kind === 'income' || ((row.kind === 'debt' || row.kind === 'adjustment') && row.direction === 'in');
+      add(row.accountId, comesIn ? sum : sum.neg());
     }
     for (const row of incoming) add(row.toAccountId, row._sum.amount ?? new Decimal(0));
     return result;
@@ -216,10 +225,13 @@ export class FinanceService {
       color: a.color,
       archivedOn: dayStringOrNull(a.archivedOn),
       balance: money(balance),
+      goalAmount: a.goalAmount ? money(a.goalAmount) : null,
+      goalName: a.goalName,
+      goalDate: dayStringOrNull(a.goalDate),
     };
   }
 
-  private async ownAccount(userId: string, id: string) {
+  async ownAccount(userId: string, id: string) {
     const account = await this.prisma.account.findFirst({ where: { id, userId } });
     if (!account) throw new NotFoundException('That account does not exist');
     return account;
@@ -240,6 +252,7 @@ export class FinanceService {
         openingBalance: dto.openingBalance ?? 0,
         color: dto.color ?? '',
         position: (last._max.position ?? -1) + 1,
+        ...goalData(dto),
       },
     });
     return this.accountWithBalance(userId, account);
@@ -250,7 +263,7 @@ export class FinanceService {
     await this.ownType(userId, dto.typeId);
     const account = await this.prisma.account.update({
       where: { id },
-      data: { name: dto.name.trim(), typeId: dto.typeId, openingBalance: dto.openingBalance, color: dto.color },
+      data: { name: dto.name.trim(), typeId: dto.typeId, openingBalance: dto.openingBalance, color: dto.color, ...goalData(dto) },
     });
     return this.accountWithBalance(userId, account);
   }
@@ -274,7 +287,7 @@ export class FinanceService {
 
   /* ---------------- categories ---------------- */
 
-  private async ownCategory(userId: string, id: string) {
+  async ownCategory(userId: string, id: string) {
     const category = await this.prisma.category.findFirst({ where: { id, userId } });
     if (!category) throw new NotFoundException('That category does not exist');
     return category;
@@ -420,7 +433,29 @@ export class FinanceService {
     return rows.map(transactionView);
   }
 
-  async addTransaction(userId: string, dto: SaveTransactionDto, source: ChangeSource = 'app') {
+  async addTransaction(userId: string, dto: SaveTransactionDto, source: ChangeSource = 'app'): Promise<ReturnType<typeof transactionView>> {
+    // Someone paying back what they owe repays their debt rather than counting as income.
+    if (dto.repaysDebtId) {
+      if (dto.kind !== 'income') throw new BadRequestException('Only money received can pay back a debt');
+      const debt = await this.ownDebt(userId, dto.repaysDebtId);
+      if (debt.direction !== 'owed') throw new BadRequestException('That debt is one you owe, not one owed to you');
+      const [row] = await this.addDebtEntry(userId, debt.id, { type: 'pay', date: dto.date, accountId: dto.accountId, amount: dto.amount, note: dto.note || dto.payee }, source);
+      return row;
+    }
+    // Spending partly for someone else: your share is spending, theirs is lent to them until they pay it back.
+    if (dto.splitName && dto.splitAmount) {
+      if (dto.kind !== 'expense') throw new BadRequestException('Only spending can be shared with someone');
+      if (dto.splitAmount > dto.amount) throw new BadRequestException("Their share can't be more than the whole amount");
+      const name = dto.splitName.trim();
+      const open = await this.prisma.debt.findMany({ where: { userId, direction: 'owed', closedOn: null } });
+      const debt =
+        open.find((d) => d.name.toLowerCase() === name.toLowerCase() || d.counterparty.toLowerCase() === name.toLowerCase()) ??
+        (await this.prisma.debt.create({ data: { userId, direction: 'owed', name, counterparty: name, startDate: parseDay(dto.date) } }));
+      const [lent] = await this.addDebtEntry(userId, debt.id, { type: 'more', date: dto.date, accountId: dto.accountId, amount: dto.splitAmount, note: [dto.payee, dto.note].filter(Boolean).join(' · ') }, source);
+      const own = Math.round((dto.amount - dto.splitAmount) * 100) / 100;
+      if (!own) return lent;
+      return this.addTransaction(userId, { ...dto, amount: own, splitName: undefined, splitAmount: undefined }, source);
+    }
     const data = await this.transactionData(userId, dto);
     const t = await this.prisma.$transaction(async (tx) => {
       const created = await tx.transaction.create({ data: { ...data, userId } });
@@ -471,7 +506,7 @@ export class FinanceService {
 
   /* ---------------- debts ---------------- */
 
-  private async ownDebt(userId: string, id: string) {
+  async ownDebt(userId: string, id: string) {
     const debt = await this.prisma.debt.findFirst({ where: { id, userId } });
     if (!debt) throw new NotFoundException('That debt does not exist');
     return debt;

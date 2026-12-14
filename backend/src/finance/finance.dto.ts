@@ -13,7 +13,9 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { Nullable } from '../common/day';
 
 export const TRANSACTION_KINDS = ['expense', 'income', 'transfer'] as const;
@@ -44,6 +46,10 @@ export class SaveAccountTypeDto {
 
   @IsOptional() @IsBoolean()
   available?: boolean;
+
+  /** A credit card: a balance below zero is money owed, paid off by a transfer. */
+  @IsOptional() @IsBoolean()
+  credit?: boolean;
 }
 
 export class SaveAccountDto {
@@ -58,6 +64,16 @@ export class SaveAccountDto {
 
   @IsOptional() @IsString() @MaxLength(20)
   color?: string;
+
+  /** A savings goal: the amount to reach, what it is for, and by when. */
+  @IsOptional() @Nullable() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(MAX_AMOUNT)
+  goalAmount?: number | null;
+
+  @IsOptional() @IsString() @MaxLength(60)
+  goalName?: string;
+
+  @IsOptional() @Nullable() @IsISO8601({ strict: true })
+  goalDate?: string | null;
 }
 
 export class SaveCategoryDto {
@@ -116,6 +132,17 @@ export class SaveTransactionDto {
 
   @IsOptional() @IsArray() @ArrayMaxSize(10) @IsString({ each: true }) @MaxLength(30, { each: true })
   tags?: string[];
+
+  /** Only when adding spending: part of it was for someone else, who owes it back. */
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(60)
+  splitName?: string;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(MAX_AMOUNT)
+  splitAmount?: number;
+
+  /** Only when adding income: it is someone paying back money they owe, so it repays that debt. */
+  @IsOptional() @IsString()
+  repaysDebtId?: string;
 }
 
 /** Filters for the transaction list. Dates are inclusive. */
@@ -222,4 +249,94 @@ export class DebtEntryDto {
 export class SetClosedDto {
   @IsBoolean()
   closed: boolean;
+}
+
+export class SaveBillDto {
+  @IsString() @MinLength(1) @MaxLength(60)
+  name: string;
+
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(MAX_AMOUNT)
+  amount: number;
+
+  /** 1 to 31. In a shorter month a bill due on the 31st falls on the last day. */
+  @IsInt() @Min(1) @Max(31)
+  dueDay: number;
+
+  @IsOptional() @Nullable() @IsString()
+  accountId?: string | null;
+
+  @IsOptional() @Nullable() @IsString()
+  categoryId?: string | null;
+
+  /** The debt this is the instalment of, so paying it repays the debt. */
+  @IsOptional() @Nullable() @IsString()
+  debtId?: string | null;
+
+  @IsOptional() @IsString() @MaxLength(1000)
+  note?: string;
+
+  @IsOptional() @IsBoolean()
+  active?: boolean;
+}
+
+export class PayBillDto {
+  @IsISO8601({ strict: true })
+  date: string;
+
+  @IsString()
+  accountId: string;
+
+  /** What was paid. For a debt's instalment, the principal part. */
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(MAX_AMOUNT)
+  amount: number;
+
+  /** For a debt's instalment: the interest part, counted as spending. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(MAX_AMOUNT)
+  interest?: number;
+
+  @IsOptional() @IsString()
+  interestCategoryId?: string;
+}
+
+export class BalanceCheckDto {
+  /** What the bank, wallet or purse really holds. */
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(-MAX_AMOUNT) @Max(MAX_AMOUNT)
+  balance: number;
+
+  @IsISO8601({ strict: true })
+  date: string;
+}
+
+export class ImportRowDto {
+  @IsISO8601({ strict: true })
+  date: string;
+
+  @IsIn(['expense', 'income'])
+  kind: 'expense' | 'income';
+
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(MAX_AMOUNT)
+  amount: number;
+
+  @IsOptional() @IsString() @MaxLength(120)
+  payee?: string;
+
+  /** A category name. A missing one is made. */
+  @IsOptional() @IsString() @MaxLength(40)
+  category?: string;
+
+  /** An account name. A missing one is made. */
+  @IsOptional() @IsString() @MaxLength(60)
+  account?: string;
+
+  @IsOptional() @IsString() @MaxLength(1000)
+  note?: string;
+}
+
+export class ImportDto {
+  @IsArray() @ArrayMaxSize(5000) @ValidateNested({ each: true }) @Type(() => ImportRowDto)
+  rows: ImportRowDto[];
+
+  /** Used for rows with no account. */
+  @IsOptional() @IsString()
+  defaultAccountId?: string;
 }

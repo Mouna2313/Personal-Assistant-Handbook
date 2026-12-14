@@ -12,9 +12,16 @@ export function TransactionRow({ t, setup, format, onOpen }: { t: Transaction; s
   const account = setup.accounts.find((a) => a.id === t.accountId);
   const to = setup.accounts.find((a) => a.id === t.toAccountId);
   const top = topOf(setup.categories, t.categoryId);
-  const title = t.kind === "transfer" ? `${account?.name ?? "?"} → ${to?.name ?? "?"}` : t.kind === "debt" ? (debt?.name ?? "Debt") : t.payee || categoryLabel(setup.categories, t.categoryId);
+  const title =
+    t.kind === "transfer"
+      ? `${account?.name ?? "?"} → ${to?.name ?? "?"}`
+      : t.kind === "debt"
+        ? (debt?.name ?? "Debt")
+        : t.kind === "adjustment"
+          ? "Balance check"
+          : t.payee || categoryLabel(setup.categories, t.categoryId);
   const sub = [
-    t.kind === "transfer" ? "Transfer" : t.debtId ? debtEntryLabel(debt, t) : t.payee ? categoryLabel(setup.categories, t.categoryId) : null,
+    t.kind === "transfer" ? "Transfer" : t.kind === "adjustment" ? "Correction" : t.debtId ? debtEntryLabel(debt, t) : t.payee ? categoryLabel(setup.categories, t.categoryId) : null,
     t.kind !== "transfer" ? account?.name : null,
     ...t.tags.map((x) => `#${x}`),
     t.note,
@@ -24,13 +31,23 @@ export function TransactionRow({ t, setup, format, onOpen }: { t: Transaction; s
   return (
     <li className="border-t border-line first:border-t-0">
       <button type="button" onClick={() => onOpen(t)} className="flex w-full cursor-pointer items-center gap-3 py-2.5 text-left">
-        <Tile icon={t.kind === "transfer" ? "swap" : t.kind === "debt" ? "bank" : moneyIcon(top?.icon ?? "tag")} seed={top?.name ?? debt?.name ?? t.kind} color={top?.color || undefined} />
+        <Tile
+          icon={t.kind === "transfer" ? "swap" : t.kind === "debt" ? "bank" : t.kind === "adjustment" ? "check" : moneyIcon(top?.icon ?? "tag")}
+          seed={top?.name ?? debt?.name ?? t.kind}
+          color={top?.color || undefined}
+        />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{title}</span>
           {sub && <span className="block truncate text-[13px] text-muted">{sub}</span>}
         </span>
-        <span className={`flex-none font-semibold tabular-nums ${t.kind === "income" ? "text-good" : t.kind === "transfer" || t.kind === "debt" ? "text-muted" : "text-ink"}`}>
-          {t.kind === "income" || (t.kind === "debt" && t.direction === "in") ? "+" : t.kind === "expense" || (t.kind === "debt" && t.direction === "out") ? "−" : ""}
+        <span
+          className={`flex-none font-semibold tabular-nums ${t.kind === "income" ? "text-good" : t.kind === "transfer" || t.kind === "debt" || t.kind === "adjustment" ? "text-muted" : "text-ink"}`}
+        >
+          {t.kind === "income" || ((t.kind === "debt" || t.kind === "adjustment") && t.direction === "in")
+            ? "+"
+            : t.kind === "expense" || ((t.kind === "debt" || t.kind === "adjustment") && t.direction === "out")
+              ? "−"
+              : ""}
           {format(t.amount)}
         </span>
       </button>
