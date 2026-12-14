@@ -45,6 +45,14 @@ export class AuthService {
     return (this.config.get<string>('APP_URL') || `http://localhost:${this.config.get('PORT') || 4000}`).replace(/\/$/, '');
   }
 
+  /**
+   * Where the screens are. Locally the new app runs on its own port (FRONTEND_URL), so sign-in and
+   * emailed links send people there. When it is not set, the screens are on APP_URL with the API.
+   */
+  get screensUrl(): string {
+    return (this.config.get<string>('FRONTEND_URL') || this.appUrl).replace(/\/$/, '');
+  }
+
   get isProduction(): boolean {
     return this.config.get('NODE_ENV') === 'production';
   }
@@ -131,7 +139,7 @@ export class AuthService {
         'Someone asked to reset the password for your Daybook account. If that was you, use the button below within the next hour.',
         'If it was not you, ignore this email and your password stays as it is.',
       ],
-      action: { label: 'Choose a new password', url: `${this.appUrl}/#reset=${secret}` },
+      action: { label: 'Choose a new password', url: `${this.screensUrl}/#reset=${secret}` },
     });
   }
 
@@ -156,7 +164,7 @@ export class AuthService {
         `Hi${user.name ? ' ' + user.name.split(' ')[0] : ''},`,
         'Confirm that this email address is yours, so it can be used to recover your Daybook account. The link works for 24 hours.',
       ],
-      action: { label: 'Confirm my email', url: `${this.appUrl}/#verify=${secret}` },
+      action: { label: 'Confirm my email', url: `${this.screensUrl}/#verify=${secret}` },
     });
     return true;
   }

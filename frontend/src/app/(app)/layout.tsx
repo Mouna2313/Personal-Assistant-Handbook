@@ -12,7 +12,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     // An emailed reset link lands here first; the reset screen takes over, so do not redirect past it.
-    if (me === null && !window.location.hash.startsWith("#reset=")) router.replace("/login");
+    // The address's ?signin=... (from Google) is kept, so the sign-in screen can say what happened.
+    if (me === null && !window.location.hash.startsWith("#reset=")) router.replace(`/login${window.location.search}`);
   }, [me, router]);
 
   if (isError) return <p className="p-6 text-center text-muted">The server could not be reached. Check your connection and reload.</p>;

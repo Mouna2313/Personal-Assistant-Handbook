@@ -23,7 +23,6 @@ const view = (b: Book & { notes: BookNote[] }) => ({
   notes: b.notes.map(noteView),
 });
 
-const today = () => parseDay(new Date().toISOString().slice(0, 10));
 const day = (value: string | null | undefined) => (value === undefined ? undefined : value === null ? null : parseDay(value));
 const withNotes = { notes: { orderBy: { createdAt: 'desc' as const } } };
 
@@ -65,22 +64,22 @@ export class BooksService {
     };
   }
 
-  async create(userId: string, dto: CreateBookDto) {
+  async create(userId: string, dto: CreateBookDto, today: Date) {
     const data = await this.data(userId, dto);
     const shelf = dto.shelf ?? 'want';
-    if (shelf === 'reading' && data.startedOn === undefined) data.startedOn = today();
-    if (shelf === 'done' && data.finishedOn === undefined) data.finishedOn = today();
+    if (shelf === 'reading' && data.startedOn === undefined) data.startedOn = today;
+    if (shelf === 'done' && data.finishedOn === undefined) data.finishedOn = today;
     return view(await this.prisma.book.create({ data: { ...data, title: dto.title.trim(), userId }, include: withNotes }));
   }
 
   /** Moving a book to "reading" or "done" fills in the start or finish date when none is given. */
-  async update(userId: string, id: string, dto: UpdateBookDto) {
+  async update(userId: string, id: string, dto: UpdateBookDto, today: Date) {
     const existing = await this.own(userId, id);
     const data = await this.data(userId, dto);
-    if (dto.shelf === 'reading' && !existing.startedOn && data.startedOn === undefined) data.startedOn = today();
+    if (dto.shelf === 'reading' && !existing.startedOn && data.startedOn === undefined) data.startedOn = today;
     if (dto.shelf === 'done' && existing.shelf !== 'done') {
-      if (data.finishedOn === undefined) data.finishedOn = today();
-      if (!existing.startedOn && data.startedOn === undefined) data.startedOn = data.finishedOn ?? today();
+      if (data.finishedOn === undefined) data.finishedOn = today;
+      if (!existing.startedOn && data.startedOn === undefined) data.startedOn = data.finishedOn ?? today;
       const pages = data.pages ?? existing.pages;
       if (pages && data.page === undefined) data.page = pages;
     }

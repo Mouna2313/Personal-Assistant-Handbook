@@ -1,3 +1,5 @@
+import { today } from "./dates";
+
 /** A refused request. `message` is ready to show to the person. */
 export class ApiError extends Error {
   constructor(
@@ -10,6 +12,9 @@ export class ApiError extends Error {
 }
 
 type Json = object;
+
+/** The person's own date, so the server files "today" under the same day the screen shows. */
+const dayHeader = () => ({ "x-client-day": today() });
 
 function failure(status: number, data: { message?: string | string[] } | null) {
   // NestJS sends { message }, where validation failures are a list of messages.
@@ -24,7 +29,7 @@ export async function uploadFile(file: Blob): Promise<{ id: string; url: string 
   form.append("file", file, "photo");
   let res: Response;
   try {
-    res = await fetch("/api/files", { method: "POST", credentials: "same-origin", body: form });
+    res = await fetch("/api/files", { method: "POST", credentials: "same-origin", headers: dayHeader(), body: form });
   } catch {
     throw new ApiError(0, "The server could not be reached. Check your connection and try again.");
   }
@@ -43,7 +48,7 @@ export async function api<T>(path: string, init: { method?: string; body?: Json 
     res = await fetch(`/api${path}`, {
       method: init.method ?? "GET",
       credentials: "same-origin",
-      headers: init.body ? { "content-type": "application/json" } : undefined,
+      headers: init.body ? { ...dayHeader(), "content-type": "application/json" } : dayHeader(),
       body: init.body ? JSON.stringify(init.body) : undefined,
     });
   } catch {

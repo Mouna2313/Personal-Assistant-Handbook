@@ -58,6 +58,8 @@ The new app passes every `/api` request through to the backend (see `frontend/ne
 
 | Setting | What it is |
 |---|---|
+| `APP_URL` | Where the backend runs. Google sends people back to `<APP_URL>/api/auth/google/callback`. |
+| `FRONTEND_URL` | Where the screens are, when not on `APP_URL`. Locally this is the new app, `http://localhost:3000`, so Google sign-in and emailed links land there. Empty means `APP_URL`. |
 | `JWT_SECRET` | A long random string (32+ characters) that signs the session cookie. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From Google Cloud, see below. |
 | `ALLOWED_EMAILS` | Optional. Comma-separated email addresses that may sign in or create an account. Empty allows anyone. |

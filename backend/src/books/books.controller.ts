@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { AuthGuard, UserId } from '../auth/auth.guard';
+import { Today } from '../common/day';
 import { AddNoteDto, CreateBookDto, UpdateBookDto } from './books.dto';
 import { BooksService } from './books.service';
 
@@ -15,13 +16,13 @@ export class BooksController {
   }
 
   @Post()
-  create(@UserId() userId: string, @Body() body: CreateBookDto) {
-    return this.books.create(userId, body);
+  create(@UserId() userId: string, @Body() body: CreateBookDto, @Today() today: Date) {
+    return this.books.create(userId, body, today);
   }
 
   @Patch(':id')
-  update(@UserId() userId: string, @Param('id') id: string, @Body() body: UpdateBookDto) {
-    return this.books.update(userId, id, body);
+  update(@UserId() userId: string, @Param('id') id: string, @Body() body: UpdateBookDto, @Today() today: Date) {
+    return this.books.update(userId, id, body, today);
   }
 
   @Delete(':id')

@@ -17,7 +17,6 @@ const view = (r: Routine) => ({
   archivedOn: dayStringOrNull(r.archivedOn),
 });
 
-const today = () => parseDay(new Date().toISOString().slice(0, 10));
 
 @Injectable()
 export class RoutinesService {
@@ -34,7 +33,7 @@ export class RoutinesService {
     return routine;
   }
 
-  private data(dto: SaveRoutineDto, existing?: Routine) {
+  private data(dto: SaveRoutineDto, today: Date, existing?: Routine) {
     const everyDays = dto.everyDays ?? null;
     return {
       name: dto.name.trim(),
@@ -44,25 +43,25 @@ export class RoutinesService {
       weekdays: everyDays ? [] : [...dto.weekdays].sort(),
       everyDays,
       // The count restarts when "every N days" is switched on or its length changes.
-      fromDate: everyDays ? (existing && existing.everyDays === everyDays && existing.fromDate ? existing.fromDate : today()) : null,
+      fromDate: everyDays ? (existing && existing.everyDays === everyDays && existing.fromDate ? existing.fromDate : today) : null,
     };
   }
 
-  async create(userId: string, dto: SaveRoutineDto) {
+  async create(userId: string, dto: SaveRoutineDto, today: Date) {
     const last = await this.prisma.routine.aggregate({ where: { userId }, _max: { position: true } });
-    return view(await this.prisma.routine.create({ data: { userId, position: (last._max.position ?? -1) + 1, createdOn: today(), ...this.data(dto) } }));
+    return view(await this.prisma.routine.create({ data: { userId, position: (last._max.position ?? -1) + 1, createdOn: today, ...this.data(dto, today) } }));
   }
 
-  async update(userId: string, id: string, dto: SaveRoutineDto) {
+  async update(userId: string, id: string, dto: SaveRoutineDto, today: Date) {
     const existing = await this.own(userId, id);
-    return view(await this.prisma.routine.update({ where: { id }, data: this.data(dto, existing) }));
+    return view(await this.prisma.routine.update({ where: { id }, data: this.data(dto, today, existing) }));
   }
 
   /** Archives the routine from today on. One with no ticks at all is simply deleted. */
-  async remove(userId: string, id: string) {
+  async remove(userId: string, id: string, today: Date) {
     await this.own(userId, id);
     const used = await this.prisma.routineCheck.count({ where: { routineId: id } });
-    if (used) await this.prisma.routine.update({ where: { id }, data: { archivedOn: today() } });
+    if (used) await this.prisma.routine.update({ where: { id }, data: { archivedOn: today } });
     else await this.prisma.routine.delete({ where: { id } });
   }
 

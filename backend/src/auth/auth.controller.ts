@@ -122,7 +122,8 @@ export class AuthController {
   ) {
     const expected: string | undefined = req.cookies?.[STATE_COOKIE];
     res.clearCookie(STATE_COOKIE, { path: '/' });
-    if (error) return res.redirect('/?signin=cancelled');
+    const screens = this.auth.screensUrl;
+    if (error) return res.redirect(`${screens}/?signin=cancelled`);
     // The state value proves this callback belongs to the sign-in this browser started.
     const stateOk =
       !!expected && !!state && expected.length === state.length && timingSafeEqual(Buffer.from(expected), Buffer.from(state));
@@ -131,10 +132,10 @@ export class AuthController {
     try {
       const user = await this.auth.signInWithGoogle(await this.auth.googleProfile(code));
       await this.startSession(res, user);
-      return res.redirect('/');
+      return res.redirect(`${screens}/`);
     } catch (e) {
       const denied = (e as { status?: number })?.status === 403;
-      return res.redirect(denied ? '/?signin=denied' : '/?signin=failed');
+      return res.redirect(`${screens}/?signin=${denied ? 'denied' : 'failed'}`);
     }
   }
 

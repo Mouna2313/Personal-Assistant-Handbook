@@ -21,7 +21,6 @@ const view = (m: Medicine) => ({
   archivedOn: dayStringOrNull(m.archivedOn),
 });
 
-const today = () => parseDay(new Date().toISOString().slice(0, 10));
 // Kept in the order of the day, whatever order they were ticked in.
 const ordered = (slots: string[] | undefined) => slots && DOSE_SLOTS.filter((s) => slots.includes(s));
 
@@ -57,12 +56,12 @@ export class MedicinesService {
     };
   }
 
-  async create(userId: string, dto: CreateMedicineDto) {
+  async create(userId: string, dto: CreateMedicineDto, today: Date) {
     const last = await this.prisma.medicine.aggregate({ where: { userId }, _max: { position: true } });
     const data = this.data(dto);
     return view(
       await this.prisma.medicine.create({
-        data: { ...data, userId, name: dto.name.trim(), slots: ordered(dto.slots)!, startDate: data.startDate ?? today(), position: (last._max.position ?? -1) + 1 },
+        data: { ...data, userId, name: dto.name.trim(), slots: ordered(dto.slots)!, startDate: data.startDate ?? today, position: (last._max.position ?? -1) + 1 },
       }),
     );
   }
@@ -73,10 +72,10 @@ export class MedicinesService {
   }
 
   /** Archives the medicine from today on. One with no doses ticked is simply deleted. */
-  async remove(userId: string, id: string) {
+  async remove(userId: string, id: string, today: Date) {
     await this.own(userId, id);
     const used = await this.prisma.doseCheck.count({ where: { medicineId: id } });
-    if (used) await this.prisma.medicine.update({ where: { id }, data: { archivedOn: today() } });
+    if (used) await this.prisma.medicine.update({ where: { id }, data: { archivedOn: today } });
     else await this.prisma.medicine.delete({ where: { id } });
   }
 
@@ -88,19 +87,21 @@ export class MedicinesService {
   /** Ticks or unticks one dose, and moves the tablet count with it when one is kept. */
   async setDose(userId: string, day: string, medicineId: string, slot: string, taken: boolean) {
     if (!(DOSE_SLOTS as readonly string[]).includes(slot)) throw new BadRequestException('Unknown time of day');
-    const medicine = await this.own(userId, medicineId);
+    await this.own(userId, medicineId);
     const date = parseDay(day);
-    const where = { userId_date_medicineId_slot: { userId, date, medicineId, slot } };
+    const key = { userId, date, medicineId, slot };
 
     const stock = await this.prisma.$transaction(async (tx) => {
-      const existing = await tx.doseCheck.findUnique({ where });
-      if (taken === !!existing) return medicine.stock;
-      if (taken) await tx.doseCheck.create({ data: { userId, date, medicineId, slot } });
-      else await tx.doseCheck.delete({ where });
-      if (medicine.stock === null) return null;
-      const next = Math.max(0, medicine.stock + (taken ? -1 : 1));
-      await tx.medicine.update({ where: { id: medicineId }, data: { stock: next } });
-      return next;
+      // Each step changes the row in one statement, so two taps at the same moment cannot both count.
+      const changed = taken
+        ? (await tx.doseCheck.createMany({ data: [key], skipDuplicates: true })).count
+        : (await tx.doseCheck.deleteMany({ where: key })).count;
+      if (changed) {
+        // The count is kept only when one is set, and never goes below zero.
+        if (taken) await tx.medicine.updateMany({ where: { id: medicineId, stock: { gt: 0 } }, data: { stock: { decrement: 1 } } });
+        else await tx.medicine.updateMany({ where: { id: medicineId, stock: { not: null } }, data: { stock: { increment: 1 } } });
+      }
+      return (await tx.medicine.findUniqueOrThrow({ where: { id: medicineId }, select: { stock: true } })).stock;
     });
     return { date: day, medicineId, slot, taken, stock };
   }

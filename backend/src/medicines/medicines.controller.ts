@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, UserId } from '../auth/auth.guard';
-import { DayRangeDto } from '../common/day';
+import { DayRangeDto, Today } from '../common/day';
 import { CreateMedicineDto, SetDoseDto, UpdateMedicineDto } from './medicines.dto';
 import { MedicinesService } from './medicines.service';
 
@@ -16,8 +16,8 @@ export class MedicinesController {
   }
 
   @Post('medicines')
-  create(@UserId() userId: string, @Body() body: CreateMedicineDto) {
-    return this.medicines.create(userId, body);
+  create(@UserId() userId: string, @Body() body: CreateMedicineDto, @Today() today: Date) {
+    return this.medicines.create(userId, body, today);
   }
 
   @Patch('medicines/:id')
@@ -27,8 +27,8 @@ export class MedicinesController {
 
   @Delete('medicines/:id')
   @HttpCode(204)
-  async remove(@UserId() userId: string, @Param('id') id: string) {
-    await this.medicines.remove(userId, id);
+  async remove(@UserId() userId: string, @Param('id') id: string, @Today() today: Date) {
+    await this.medicines.remove(userId, id, today);
   }
 
   @Get('dose-checks')
