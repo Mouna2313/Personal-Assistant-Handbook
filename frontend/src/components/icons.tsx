@@ -95,6 +95,53 @@ const PATHS = {
       <path d="M10 21l2-6-2.5-3 1-4 3 1 2 3M9 13l-2 1M14 15l3 6" />
     </>
   ),
+  wallet: (
+    <>
+      <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H17v3" />
+      <rect x="4" y="7.5" width="16" height="11.5" rx="2.5" />
+      <path d="M16 13.25h.01" strokeWidth={3} />
+    </>
+  ),
+  bank: <path d="M4 9.5L12 5l8 4.5M5 10v7M9.5 10v7M14.5 10v7M19 10v7M4 19.5h16" />,
+  cash: (
+    <>
+      <rect x="3" y="6.5" width="18" height="11" rx="2" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M6.5 9.5v.01M17.5 14.5v.01" strokeWidth={2.6} />
+    </>
+  ),
+  card: (
+    <>
+      <rect x="3" y="5.5" width="18" height="13" rx="2.5" />
+      <path d="M3 10h18M7 15h3" />
+    </>
+  ),
+  tag: (
+    <>
+      <path d="M4 4h7.5L20 12.5 12.5 20 4 11.5z" />
+      <path d="M8 8h.01" strokeWidth={3} />
+    </>
+  ),
+  travel: <path d="M3.5 13.5L20 6l-3.5 13-4.5-4-3 3v-4.5zM12 15l8-9" />,
+  bolt: <path d="M13 3L5 13.5h6L10 21l9-11.5h-6z" />,
+  bag: <path d="M5 8h14l-1 12H6zM9 8V6.5a3 3 0 0 1 6 0V8" />,
+  gift: <path d="M4 9h16v3H4zM5.5 12h13v8h-13zM12 9v11M12 9c-1.5-3.5-5.5-3.5-5.5-1S12 9 12 9zm0 0c1.5-3.5 5.5-3.5 5.5-1S12 9 12 9z" />,
+  swap: <path d="M7 4L4 7l3 3M4 7h13M17 20l3-3-3-3M20 17H7" />,
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6" />
+      <path d="M20 20l-4.5-4.5" />
+    </>
+  ),
+  up: <path d="M12 19V5M6 11l6-6 6 6" />,
+  down: <path d="M12 5v14M6 13l6 6 6-6" />,
+  undo: <path d="M9 7L5 11l4 4M5 11h9a5 5 0 0 1 0 10h-2" />,
+  gear: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof PATHS;

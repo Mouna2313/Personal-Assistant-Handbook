@@ -8,6 +8,7 @@ import { Hero, type Scene } from "@/components/ui/hero";
 import { useActivities, useExerciseLogs, useWorkoutPlan } from "@/features/activity/api";
 import { useBooks } from "@/features/books/api";
 import { classify, cycleInfo, PHASE_LABEL } from "@/features/cycle/logic";
+import { moneyFormatter, useFinance, useSummary } from "@/features/finance/api";
 import { sleepMinutes, useDays, useUpdateDay } from "@/features/days/api";
 import { dietFor, totals, useDiet, useMeals } from "@/features/food/api";
 import { doseDay, useDoseChecks, useMedicines } from "@/features/medicines/api";
@@ -63,8 +64,11 @@ export default function TodayPage() {
   const { data: books = [] } = useBooks();
   const days = useDays();
   const updateDay = useUpdateDay();
+  const { data: finance } = useFinance();
 
   const date = today();
+  const { data: moneyToday } = useSummary(date, date);
+  const formatMoney = moneyFormatter(finance?.settings);
   const day = days.get(date);
   const { scene, greeting } = timeOfDay();
   const name = firstName(me);
@@ -151,6 +155,14 @@ export default function TodayPage() {
             max={screenLimit}
             done={day.screenMin !== null && day.screenMin <= screenLimit}
           />
+          {finance?.accounts.some((a) => !a.archivedOn) && (
+            <Row
+              href="/money"
+              icon="wallet"
+              title="Money"
+              text={moneyToday && (moneyToday.expense || moneyToday.income) ? `${formatMoney(moneyToday.expense)} spent${moneyToday.income ? ` · ${formatMoney(moneyToday.income)} in` : ""}` : "Nothing logged today"}
+            />
+          )}
           <Row href="/body" icon="scale" title="Weight" text={latest ? `${latest.kg} kg on ${formatDay(latest.date, { day: "numeric", month: "short" })}` : "No weigh-in yet"} done={latest?.date === date} />
         </ul>
       </Card>

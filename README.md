@@ -1,6 +1,6 @@
 # Daybook
 
-A private daily log for food, activity, sleep, self care, reading, cycle, medicines and body measurements.
+A private daily log for food, activity, sleep, self care, reading, cycle, medicines, body measurements and money.
 
 - **backend/**: NestJS API with Prisma and PostgreSQL. Sign-in, each user's data and photos.
 - **frontend/**: the new app, built with Next.js, TypeScript and Tailwind CSS.
@@ -154,6 +154,7 @@ DATABASE_URL="<neon connection string>" npm run data:import -- you@example.com .
 
 - `User`: one row per Google account.
 - `Profile`, `DayLog`, `WeightEntry`, `Measurement`, `DietSlot`, `Meal`, `PlanDay`, `ExerciseLog`, `ActivityLog`, `Routine`, `RoutineCheck`, `Medicine`, `DoseCheck`, `Book`, `BookNote`, `Photo`: one table per kind of record, used by the new app.
+- `FinanceSettings`, `AccountType`, `Account`, `Category`, `Transaction`, `TransactionEvent`, `Budget`: the Money section. See below.
 - `Document`: the original app's JSON records, one per user, collection and id.
 - `StoredFile`: uploaded photos, stored in the database itself (up to 150 MB per account).
 
@@ -182,12 +183,36 @@ Every API route reads the signed-in user from the session cookie and only touche
 | `/api/medicines, /api/dose-checks` | Medicines and doses taken |
 | `/api/books, /api/books/:id/notes` | Bookshelf and notes |
 | `/api/photos` | Dated progress photos |
+| `GET /api/finance/setup`, `PATCH /api/finance/settings` | Money: settings, account types, accounts with balances, categories and budgets |
+| `/api/finance/account-types, /api/finance/accounts, /api/finance/categories` | Set them up; removing one that is in use archives it |
+| `PUT, DELETE /api/finance/budgets/:categoryId` | A monthly limit for a category, or `overall` |
+| `/api/finance/transactions` | List (with filters and search), add, change, delete, `/:id/restore`, `/:id/history` |
+| `GET /api/finance/summary?from&to` | Income and spending by category and by day |
 | `GET /api/docs/:collection` | Original app: list a collection's records |
 | `PUT /api/docs/:collection/:id` | Create or replace a record |
 | `DELETE /api/docs/:collection/:id` | Delete a record |
 | `POST /api/files` | Upload a photo (JPG, PNG or WebP, up to 8 MB) |
 | `GET /api/files/:id`, `DELETE /api/files/:id` | Read or delete a photo |
 | `GET /api/health` | Health check |
+
+## Money
+
+Everything is set up by the person, from **Money, Accounts, categories, budgets and currency**:
+
+- **Account types** such as Bank, Cash, Wallet or Reserve. A type can be kept out of "available" money, for a reserve or savings pot.
+- **Accounts**, each with an opening balance. Balances come from the opening balance and every transaction.
+- **Categories and subcategories** for spending and income, each with a picture and colour. A new account starts with a suggested set, which can be changed or removed.
+- **Monthly budgets**, for all spending or for one category with its subcategories.
+- **Currency, number style** (such as 1,50,000) **and the day a month starts**, for people paid on a fixed day.
+
+Only the three kinds of transaction are fixed: spent, received and transfer. A transfer moves money between two accounts and never counts as spending.
+
+Money is never lost by accident:
+
+- Amounts are stored as exact decimals, never floating point.
+- Deleting a transaction only marks it deleted; it can be restored from the Transactions screen.
+- Every add, change, delete and restore is kept in `TransactionEvent`, with the values before and after and where the change came from (`app`, and later `assistant`). "Show every change" on a transaction lists them.
+- Removing an account or category that transactions use archives it, so past months stay correct.
 
 ## Not included yet
 

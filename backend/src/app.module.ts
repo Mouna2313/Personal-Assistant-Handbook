@@ -15,6 +15,7 @@ import { ProfileModule } from './profile/profile.module';
 import { RoutinesModule } from './routines/routines.module';
 import { DocsModule } from './docs/docs.module';
 import { FilesModule } from './files/files.module';
+import { FinanceModule } from './finance/finance.module';
 import { HealthController } from './health.controller';
 import { MailModule } from './mail/mail.module';
 import { PrismaModule } from './prisma.module';
@@ -37,6 +38,7 @@ import { WeightModule } from './weight/weight.module';
     AuthModule,
     DocsModule,
     FilesModule,
+    FinanceModule,
     WeightModule,
     ActivityModule,
     BooksModule,

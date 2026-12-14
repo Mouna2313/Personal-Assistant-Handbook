@@ -43,6 +43,14 @@ model User {
   books         Book[]
   medicines     Medicine[]
   doseChecks    DoseCheck[]
+
+  financeSettings   FinanceSettings?
+  accountTypes      AccountType[]
+  accounts          Account[]
+  categories        Category[]
+  transactions      Transaction[]
+  transactionEvents TransactionEvent[]
+  budgets           Budget[]
 }
 
 /// One person's goals and daily targets. Created with defaults the first time it is read.
@@ -430,4 +438,158 @@ model StoredFile {
   photo Photo?
 
   @@index([userId])
+}
+
+/**
+ * ---------------- Money ----------------
+ * Everything here is set up by the person: account types, accounts, categories, budgets, currency and
+ * when their month starts. Only the three kinds of transaction are fixed, because the totals depend on them.
+ */
+
+/**
+ * How money is shown and when the month starts. Created with defaults the first time it is read.
+ */
+model FinanceSettings {
+  userId        String   @id
+  /// ISO 4217 code, such as "INR".
+  currency      String   @default("INR")
+  /// How numbers are written, such as "en-IN" for 1,50,000.
+  locale        String   @default("en-IN")
+  /// The day a month starts on, 1 to 28, for people paid on a fixed day.
+  monthStartDay Int      @default(1)
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/**
+ * A kind of account the person keeps, such as Bank, Cash, Wallet or Reserve.
+ */
+model AccountType {
+  id        String  @id @default(cuid())
+  userId    String
+  name      String
+  icon      String  @default("wallet")
+  /// Whether money in these accounts counts as available to spend. A reserve or savings pot may not.
+  available Boolean @default(true)
+  position  Int     @default(0)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accounts Account[]
+
+  @@unique([userId, name])
+}
+
+model Account {
+  id             String    @id @default(cuid())
+  userId         String
+  typeId         String
+  name           String
+  openingBalance Decimal   @default(0) @db.Decimal(14, 2)
+  color          String    @default("")
+  position       Int       @default(0)
+  /// Removing an account that has transactions archives it, so its history stays.
+  archivedOn     DateTime? @db.Date
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type         AccountType   @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  transactions Transaction[] @relation("fromAccount")
+  transfersIn  Transaction[] @relation("toAccount")
+
+  @@index([userId])
+}
+
+/**
+ * An expense or income category. A category with a parent is a subcategory, such as Food > Eating out.
+ */
+model Category {
+  id         String    @id @default(cuid())
+  userId     String
+  /// "expense" or "income"
+  kind       String
+  name       String
+  parentId   String?
+  icon       String    @default("tag")
+  color      String    @default("")
+  position   Int       @default(0)
+  archivedOn DateTime? @db.Date
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent       Category?     @relation("subcategories", fields: [parentId], references: [id], onDelete: Cascade)
+  children     Category[]    @relation("subcategories")
+  transactions Transaction[]
+  budgets      Budget[]
+
+  @@index([userId])
+}
+
+/**
+ * Money spent, received, or moved between two of the person's accounts. A transfer is never spending.
+ * Deleting only marks it deleted, so it can be restored and its history stays complete.
+ */
+model Transaction {
+  id          String    @id @default(cuid())
+  userId      String
+  date        DateTime  @db.Date
+  /// "expense", "income" or "transfer"
+  kind        String
+  /// Always positive. The kind says which way it goes.
+  amount      Decimal   @db.Decimal(14, 2)
+  accountId   String
+  /// The account money moved into, for a transfer.
+  toAccountId String?
+  categoryId  String?
+  /// Who it was paid to or received from, such as a shop or a person.
+  payee       String    @default("")
+  note        String    @default("")
+  tags        String[]  @default([])
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account   Account            @relation("fromAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  toAccount Account?           @relation("toAccount", fields: [toAccountId], references: [id], onDelete: Restrict)
+  category  Category?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  events    TransactionEvent[]
+
+  @@index([userId, date])
+  @@index([userId, accountId])
+}
+
+/**
+ * One change to a transaction: what it was before and after, and where the change came from.
+ */
+model TransactionEvent {
+  id            String   @id @default(cuid())
+  userId        String
+  transactionId String
+  /// "create", "update", "delete" or "restore"
+  action        String
+  /// "app" for now. A later assistant records its own changes as "assistant".
+  source        String   @default("app")
+  before        Json?
+  after         Json?
+  createdAt     DateTime @default(now())
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId])
+}
+
+/**
+ * A monthly spending limit, for one expense category (with its subcategories) or, with no category, for everything.
+ */
+model Budget {
+  id         String   @id @default(cuid())
+  userId     String
+  categoryId String?
+  amount     Decimal  @db.Decimal(14, 2)
+  updatedAt  DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, categoryId])
 }

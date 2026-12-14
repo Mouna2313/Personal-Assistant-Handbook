@@ -1,0 +1,163 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { Icon } from "@/components/icons";
+import { Bar, Button, Card, Empty, Stat, Tile } from "@/components/ui";
+import { Hero } from "@/components/ui/hero";
+import {
+  moneyFormatter,
+  moneyIcon,
+  periodOf,
+  shiftPeriod,
+  spentAgainst,
+  sum,
+  totalsByTop,
+  useFinance,
+  useSummary,
+  useTransactions,
+  type Transaction,
+} from "@/features/finance/api";
+import { PeriodNav, TransactionList } from "@/features/finance/transaction-list";
+import { TransactionSheet } from "@/features/finance/transaction-sheet";
+import { today } from "@/lib/dates";
+
+export default function MoneyPage() {
+  const { data: setup } = useFinance();
+  const startDay = setup?.settings.monthStartDay ?? 1;
+  const [anchor, setAnchor] = useState(today());
+  const period = periodOf(anchor, startDay);
+  const { data: summary } = useSummary(period.from, period.to);
+  const { data: recent = [] } = useTransactions({ from: period.from, to: period.to });
+  const [sheet, setSheet] = useState<Transaction | "new" | null>(null);
+
+  const format = useMemo(() => moneyFormatter(setup?.settings), [setup?.settings]);
+  const payees = useMemo(() => [...new Set(recent.map((t) => t.payee).filter(Boolean))], [recent]);
+
+  if (!setup) return <p className="p-6 text-center text-muted">Loading your money…</p>;
+
+  const accounts = setup.accounts.filter((a) => !a.archivedOn);
+  const availableTypes = new Set(setup.accountTypes.filter((t) => t.available).map((t) => t.id));
+  const available = sum(accounts.filter((a) => availableTypes.has(a.typeId)).map((a) => a.balance));
+  const total = sum(accounts.map((a) => a.balance));
+  const income = summary?.income ?? 0;
+  const expense = summary?.expense ?? 0;
+  const saved = sum([income, -expense]);
+  const overall = setup.budgets.find((b) => b.categoryId === null);
+  const spending = totalsByTop(summary, setup.categories, "expense");
+  const isCurrent = period.to >= today();
+
+  return (
+    <>
+      <Hero scene="money" title={accounts.length ? `${format(available)} available` : "Money"}>
+        {accounts.length ? (
+          <>
+            <p>
+              {total !== available ? `${format(total)} across all accounts. ` : ""}
+              {isCurrent ? "This month" : period.label}: {format(expense)} spent, {format(income)} received.
+            </p>
+            {overall && (
+              <p>
+                {expense > overall.amount ? `${format(sum([expense, -overall.amount]))} over your budget.` : `${format(sum([overall.amount, -expense]))} left in your budget.`}
+              </p>
+            )}
+          </>
+        ) : (
+          <p>Add your accounts, such as your bank account and the cash in your purse, to start.</p>
+        )}
+      </Hero>
+
+      {accounts.length === 0 ? (
+        <Card title="Get started" icon="wallet">
+          <p className="text-[14px] text-muted">
+            Your categories are ready to use, and you can change them any time. Add the accounts your money is in, with what each holds today.
+          </p>
+          <Link href="/money/setup" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-accent px-4 text-sm font-semibold text-on-accent">
+            Set up accounts
+          </Link>
+        </Card>
+      ) : (
+        <>
+          <Button variant="primary" block onClick={() => setSheet("new")}>
+            <Icon name="plus" className="size-[18px]" />
+            Add a transaction
+          </Button>
+
+          <PeriodNav
+            label={period.label}
+            onPrev={() => setAnchor(shiftPeriod(period, -1, startDay).from)}
+            onNext={() => setAnchor(shiftPeriod(period, 1, startDay).from)}
+            nextDisabled={isCurrent}
+          />
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <Stat value={format(income)} label="Received" />
+            <Stat value={format(expense)} label="Spent" />
+            <Stat value={`${saved < 0 ? "−" : ""}${format(Math.abs(saved))}`} label={saved < 0 ? "Overspent" : "Saved"} accent />
+          </div>
+
+          <Card title="Accounts" icon="wallet" aside={<Link href="/money/setup" className="font-semibold text-accent">Change</Link>}>
+            <ul className="flex flex-col">
+              {setup.accountTypes.map((type) => {
+                const list = accounts.filter((a) => a.typeId === type.id);
+                return list.map((a) => (
+                  <li key={a.id} className="border-t border-line first:border-t-0">
+                    <Link href={`/money/transactions?account=${a.id}`} className="flex items-center gap-3 py-2.5">
+                      <Tile icon={moneyIcon(type.icon)} seed={a.name} color={a.color || undefined} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">{a.name}</span>
+                        <span className="block text-[13px] text-muted">
+                          {type.name}
+                          {!type.available && " · not counted as available"}
+                        </span>
+                      </span>
+                      <span className={`flex-none font-semibold tabular-nums ${a.balance < 0 ? "text-bad" : ""}`}>{format(a.balance)}</span>
+                    </Link>
+                  </li>
+                ));
+              })}
+            </ul>
+          </Card>
+
+          <Card title="Spending by category" icon="chart" aside={period.label}>
+            {spending.length === 0 ? (
+              <Empty>Nothing spent in this month yet.</Empty>
+            ) : (
+              <ul className="flex flex-col gap-3">
+                {spending.map(({ category, total: spent }) => {
+                  const budget = setup.budgets.find((b) => b.categoryId === (category?.id ?? "__none"));
+                  const used = budget ? spentAgainst(summary, setup.categories, budget.categoryId) : spent;
+                  return (
+                    <li key={category?.id ?? "none"}>
+                      <Link href={`/money/transactions?category=${category?.id ?? ""}&from=${period.from}&to=${period.to}`} className="flex flex-col gap-1.5">
+                        <span className="flex items-baseline justify-between gap-2 text-[14px]">
+                          <span className="font-semibold">{category?.name ?? "Not sorted"}</span>
+                          <span className="tabular-nums text-muted">
+                            <b className="text-ink">{format(spent)}</b>
+                            {budget ? ` of ${format(budget.amount)}` : expense ? ` · ${Math.round((spent / expense) * 100)}%` : ""}
+                          </span>
+                        </span>
+                        <Bar value={budget ? used : spent} max={budget ? budget.amount : expense} over={!!budget && used > budget.amount} />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+
+          <Card title="Transactions" icon="swap" aside={<Link href="/money/transactions" className="font-semibold text-accent">See all</Link>}>
+            <TransactionList items={recent.slice(0, 10)} setup={setup} format={format} onOpen={setSheet} empty="No transactions in this month yet." />
+          </Card>
+        </>
+      )}
+
+      <Link href="/money/setup" className="flex items-center justify-center gap-2 py-2 text-[14px] font-semibold text-accent">
+        <Icon name="gear" className="size-[18px]" />
+        Accounts, categories, budgets and currency
+      </Link>
+
+      {sheet && <TransactionSheet setup={setup} transaction={sheet === "new" ? null : sheet} payees={payees} onClose={() => setSheet(null)} />}
+    </>
+  );
+}

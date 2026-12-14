@@ -24,6 +24,7 @@ export const SECTIONS: Section[] = [
   { href: "/cycle", label: "Cycle", icon: "drop" },
   { href: "/medicines", label: "Medicines", icon: "pill" },
   { href: "/screen-time", label: "Screen time", icon: "phone" },
+  { href: "/money", label: "Money", icon: "wallet" },
   { href: "/progress", label: "Progress", icon: "chart" },
   { href: "/plan", label: "Plan and goals", icon: "target" },
 ];

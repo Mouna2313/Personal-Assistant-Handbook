@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 
-export type Scene = "night" | "dawn" | "day" | "dusk" | "care" | "books" | "cycle" | "medicines" | "activity" | "food" | "body" | "screen";
+export type Scene = "night" | "dawn" | "day" | "dusk" | "care" | "books" | "cycle" | "medicines" | "activity" | "food" | "body" | "screen" | "money";
 
 /** These pictures sit on the right, so the words keep clear of them. */
-const ART_RIGHT: Scene[] = ["cycle", "medicines", "activity", "food", "body", "screen"];
+const ART_RIGHT: Scene[] = ["cycle", "medicines", "activity", "food", "body", "screen", "money"];
 
 /** The illustrated banner at the top of a section. The pictures live in /public/scenes. */
 export function Hero({ scene, title, children }: { scene: Scene; title: string; children?: ReactNode }) {
