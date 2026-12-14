@@ -12,6 +12,30 @@ export function dueDateIn(bill: { dueDay: number }, from: string, to: string) {
   return null;
 }
 
+/**
+ * Every day a bill falls due between two dates: one day for a monthly bill, or each one for a bill that repeats
+ * every so many days from its start date (every Monday, for a weekly one started on a Monday).
+ */
+export function dueDatesIn(bill: { dueDay: number; everyDays?: number | null; startDate?: string | null }, from: string, to: string): string[] {
+  if (!bill.everyDays || !bill.startDate) {
+    const one = dueDateIn(bill, from, to);
+    return one ? [one] : [];
+  }
+  const step = bill.everyDays * 86400000;
+  const start = fromDay(bill.startDate).getTime();
+  const first = fromDay(from).getTime();
+  // The first due day on or after `from`, counting whole steps from the start (and never before the start).
+  let at = start >= first ? start : start + Math.ceil((first - start) / step) * step;
+  const dates: string[] = [];
+  // Days are read at noon, so a clock change never moves one onto the day before.
+  for (; dates.length < 400; at += step) {
+    const day = toDay(new Date(at + 12 * 3600000));
+    if (day > to) break;
+    dates.push(day);
+  }
+  return dates;
+}
+
 const MONTHS: Record<string, number> = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11 };
 
 /**

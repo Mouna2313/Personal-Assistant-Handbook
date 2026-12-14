@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Field, FormMessage, Select, TextArea } from "@/components/ui";
+import { Button, Field, FormMessage, Select, Tabs, TextArea } from "@/components/ui";
 import { Sheet } from "@/components/ui/sheet";
-import { today } from "@/lib/dates";
+import { formatDay, today } from "@/lib/dates";
 import { categoryTree, moneyFormatter, parseAmount, splitInstalment, useDebts, usePayBill, useRemoveBill, useSaveBill, type Bill, type FinanceSetup } from "./api";
 
 function CategoryOptions({ setup, kind }: { setup: FinanceSetup; kind: "expense" | "income" }) {
@@ -34,6 +34,10 @@ export function BillSheet({ setup, bill, onClose }: { setup: FinanceSetup; bill:
   const [name, setName] = useState(bill?.name ?? "");
   const [amount, setAmount] = useState(bill ? String(bill.amount) : "");
   const [dueDay, setDueDay] = useState(bill ? String(bill.dueDay) : "");
+  // A bill repeats monthly on a day, or every so many days from a first day (7 for weekly).
+  const [repeat, setRepeat] = useState<"month" | "days">(bill?.everyDays ? "days" : "month");
+  const [everyDays, setEveryDays] = useState(bill?.everyDays ? String(bill.everyDays) : "7");
+  const [startDate, setStartDate] = useState(bill?.startDate ?? today());
   const [debtId, setDebtId] = useState(bill?.debtId ?? "");
   const [categoryId, setCategoryId] = useState(bill?.categoryId ?? "");
   const [accountId, setAccountId] = useState(bill?.accountId ?? accounts[0]?.id ?? "");
@@ -56,14 +60,19 @@ export function BillSheet({ setup, bill, onClose }: { setup: FinanceSetup; bill:
     const day = Number(dueDay);
     if (!name.trim()) return setError("Give the bill a name, for example Rent or Phone.");
     if (value === null) return setError("Enter the usual amount, for example 5,200.");
-    if (!Number.isInteger(day) || day < 1 || day > 31) return setError("Enter the day of the month it is due, from 1 to 31.");
+    const every = Number(everyDays);
+    if (repeat === "month" && (!Number.isInteger(day) || day < 1 || day > 31)) return setError("Enter the day of the month it is due, from 1 to 31.");
+    if (repeat === "days" && (!Number.isInteger(every) || every < 1 || every > 366)) return setError("Enter how many days apart it comes, for example 7 for every week.");
+    if (repeat === "days" && !startDate) return setError("Choose the first day it is due.");
     setError("");
     save.mutate(
       {
         id: bill?.id,
         name: name.trim(),
         amount: value,
-        dueDay: day,
+        dueDay: repeat === "month" ? day : 1,
+        everyDays: repeat === "days" ? every : null,
+        startDate: repeat === "days" ? startDate : null,
         accountId: accountId || null,
         categoryId: debtId ? null : categoryId || null,
         debtId: debtId || null,
@@ -94,6 +103,8 @@ export function BillSheet({ setup, bill, onClose }: { setup: FinanceSetup; bill:
                     name: bill.name,
                     amount: bill.amount,
                     dueDay: bill.dueDay,
+                    everyDays: bill.everyDays,
+                    startDate: bill.startDate,
                     accountId: bill.accountId,
                     categoryId: bill.categoryId,
                     debtId: bill.debtId,
@@ -127,10 +138,39 @@ export function BillSheet({ setup, bill, onClose }: { setup: FinanceSetup; bill:
         </Select>
       )}
       <Field id="bill-name" label="Name" placeholder="For example Rent, Phone or Netflix" value={name} onChange={(e) => setName(e.target.value)} />
+      <Tabs
+        label="How often"
+        options={[
+          { value: "month", label: "Every month" },
+          { value: "days", label: "Every few days" },
+        ]}
+        value={repeat}
+        onChange={setRepeat}
+      />
       <div className="flex gap-3">
-        <Field id="bill-amount" label={`Usual amount (${setup.settings.currency})`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        <Field id="bill-day" label="Due on day" inputMode="numeric" placeholder="1 to 31" value={dueDay} onChange={(e) => setDueDay(e.target.value)} />
+        <Field
+          id="bill-amount"
+          label={`${repeat === "days" ? "Each time" : "Usual amount"} (${setup.settings.currency})`}
+          inputMode="decimal"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+        />
+        {repeat === "month" ? (
+          <Field id="bill-day" label="Due on day" inputMode="numeric" placeholder="1 to 31" value={dueDay} onChange={(e) => setDueDay(e.target.value)} />
+        ) : (
+          <Field id="bill-every" label="Every how many days" inputMode="numeric" placeholder="7 for weekly" value={everyDays} onChange={(e) => setEveryDays(e.target.value)} />
+        )}
       </div>
+      {repeat === "days" && (
+        <Field
+          id="bill-start"
+          label="First due on"
+          type="date"
+          hint={startDate && everyDays === "7" ? `Every ${formatDay(startDate, { weekday: "long" })}.` : undefined}
+          value={startDate}
+          onChange={(e) => setStartDate(e.target.value)}
+        />
+      )}
       {!debtId && (
         <Select id="bill-category" label="Category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
           <option value="">Not sorted</option>
@@ -148,7 +188,7 @@ export function BillSheet({ setup, bill, onClose }: { setup: FinanceSetup; bill:
       <p className="text-[13px] text-muted">
         {debtId
           ? "Paying it repays the loan: the principal brings down what is left and only the interest counts as spending."
-          : "Day 29, 30 or 31 falls on the last day of shorter months. Bills not yet paid this month come off what is safe to spend."}
+          : "Day 29, 30 or 31 falls on the last day of shorter months. What is still to pay this month comes off what is safe to spend, and it can be paid in parts."}
       </p>
       <TextArea id="bill-note" label="Note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
       <FormMessage text={error} />
@@ -157,18 +197,20 @@ export function BillSheet({ setup, bill, onClose }: { setup: FinanceSetup; bill:
 }
 
 /** Records paying a bill. For a loan's EMI the payment is split into principal and interest. */
-export function PayBillSheet({ setup, bill, onClose }: { setup: FinanceSetup; bill: Bill; onClose: () => void }) {
+/** Records paying a bill, or part of it. `left` is what is still to pay this month, which the amount starts at (up to one bill). */
+export function PayBillSheet({ setup, bill, left, onClose }: { setup: FinanceSetup; bill: Bill; left?: number; onClose: () => void }) {
   const pay = usePayBill();
   const { data: debts = [] } = useDebts();
   const format = moneyFormatter(setup.settings);
   const debt = debts.find((d) => d.id === bill.debtId);
   const accounts = setup.accounts.filter((a) => !a.archivedOn);
-  const suggested = debt ? splitInstalment(debt.outstanding, debt.interestRate, bill.amount) : null;
+  const once = left && left > 0 ? Math.min(left, bill.amount) : bill.amount;
+  const suggested = debt ? splitInstalment(debt.outstanding, debt.interestRate, once) : null;
   const guess = setup.categories.find((c) => c.kind === "expense" && !c.archivedOn && /interest|emi/i.test(c.name));
 
   const [date, setDate] = useState(today());
   const [accountId, setAccountId] = useState(bill.accountId && accounts.some((a) => a.id === bill.accountId) ? bill.accountId : (accounts[0]?.id ?? ""));
-  const [amount, setAmount] = useState(String(suggested ? suggested.principal : bill.amount));
+  const [amount, setAmount] = useState(String(suggested ? suggested.principal : once));
   const [interest, setInterest] = useState(suggested?.interest ? String(suggested.interest) : "");
   const [categoryId, setCategoryId] = useState(guess?.id ?? "");
   const [error, setError] = useState("");
@@ -214,6 +256,11 @@ export function PayBillSheet({ setup, bill, onClose }: { setup: FinanceSetup; bi
           ))}
         </Select>
       </div>
+      {left !== undefined && left > 0 && (
+        <p className="text-[13px] text-muted">
+          {format(left)} still to pay this month. {debt ? "" : "Paying less is fine: the rest stays set aside until it is paid."}
+        </p>
+      )}
       <Field
         id="pay-amount"
         label={debt ? `Principal (${setup.settings.currency})` : `Amount (${setup.settings.currency})`}

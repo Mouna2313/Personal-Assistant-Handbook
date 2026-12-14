@@ -588,6 +588,9 @@ model Bill {
   amount     Decimal  @db.Decimal(14, 2)
   /// The day of the month it is due, 1 to 31. In a shorter month it falls on the last day.
   dueDay     Int
+  /// Set for a bill that repeats every so many days instead of monthly, such as 7 for weekly, counted from startDate.
+  everyDays  Int?
+  startDate  DateTime? @db.Date
   accountId  String?
   categoryId String?
   /// When it is a debt's instalment, paying it repays the debt.

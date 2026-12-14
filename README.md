@@ -224,9 +224,9 @@ Adding a transaction is quicker with:
 
 ### Bills and safe to spend
 
-**Money, Bills and EMIs** lists what comes every month, each with a usual amount and a due day (29 to 31 fall on the last day of shorter months). A bill can be a loan's EMI: paying it repays the debt, split into principal and interest. Paying a bill adds the transaction and ticks the bill off for the month.
+**Money, Bills and EMIs** lists what comes regularly: every month on a due day (29 to 31 fall on the last day of shorter months), or every so many days from a first day, such as every Monday. A bill can be paid in parts: what is left this month stays set aside until it is all paid. A bill can be a loan's EMI: paying it repays the debt, split into principal and interest. Paying a bill adds the transaction and ticks the bill off for the month.
 
-**Safe to spend**, on the overview and the bills screen, is the money available now less the bills not yet paid this month, with about how much a day that leaves until the month ends (payday, with a salary-day month).
+**Safe to spend**, on the overview, the bills screen and the home page (with the bills due in the next week), is the money available now less the bills not yet paid this month, with about how much a day that leaves until the month ends (payday, with a salary-day month).
 
 ### Import
 

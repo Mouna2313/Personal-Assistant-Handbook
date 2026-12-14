@@ -262,6 +262,14 @@ export class SaveBillDto {
   @IsInt() @Min(1) @Max(31)
   dueDay: number;
 
+  /** For a bill that repeats every so many days (7 for weekly) rather than monthly. Needs startDate. */
+  @IsOptional() @Nullable() @IsInt() @Min(1) @Max(366)
+  everyDays?: number | null;
+
+  /** The first day a repeating bill falls due; later ones follow every everyDays days. */
+  @IsOptional() @Nullable() @IsISO8601({ strict: true })
+  startDate?: string | null;
+
   @IsOptional() @Nullable() @IsString()
   accountId?: string | null;
 

@@ -5,9 +5,9 @@ import type { IconName } from "@/components/icons";
 import { api, uploadTo } from "@/lib/api";
 import { addDays, formatDay, fromDay, toDay } from "@/lib/dates";
 import { useAction, useLoad } from "@/lib/query";
-import { dueDateIn } from "./readers";
+import { dueDatesIn } from "./readers";
 
-export { dueDateIn, parseBankMessage, parseDate, parseSignedAmount } from "./readers";
+export { dueDateIn, dueDatesIn, parseBankMessage, parseDate, parseSignedAmount } from "./readers";
 
 /**
  * "debt" is money moving against a loan or money lent, added from Debts. "adjustment" comes from a balance check.
@@ -466,18 +466,35 @@ export interface Bill {
   amount: number;
   /** 1 to 31; in a shorter month it falls on the last day. */
   dueDay: number;
+  /** For a bill that repeats every so many days instead of monthly (7 for weekly), from startDate. */
+  everyDays: number | null;
+  startDate: string | null;
   accountId: string | null;
   categoryId: string | null;
   /** When it is a debt's instalment, paying it repays the debt. */
   debtId: string | null;
   note: string;
   active: boolean;
-  /** The latest day it was paid in the dates asked about. */
+  /** The latest day it was paid in the dates asked about, and how much was paid in all then. */
   paidOn: string | null;
   paidAmount: number;
 }
 
-export type BillInput = Pick<Bill, "name" | "amount" | "dueDay" | "accountId" | "categoryId" | "debtId" | "note" | "active">;
+export type BillInput = Pick<Bill, "name" | "amount" | "dueDay" | "everyDays" | "startDate" | "accountId" | "categoryId" | "debtId" | "note" | "active">;
+
+/**
+ * Where a bill stands between two dates (a month): each day it falls due, what that adds up to, what has been paid,
+ * what is left, and the next day still to pay. Part payments count: a ₹1,280 bill with ₹500 paid has ₹780 left.
+ */
+export function billStatus(bill: Bill, from: string, to: string) {
+  const dates = dueDatesIn(bill, from, to);
+  const owed = sum(dates.map(() => bill.amount));
+  const left = Math.max(0, sum([owed, -bill.paidAmount]));
+  // Whole payments cover the first due days in turn; the next one not covered is the next due.
+  const covered = bill.amount ? Math.floor((bill.paidAmount + 0.005) / bill.amount) : 0;
+  const next = left > 0 ? (dates[Math.min(covered, dates.length - 1)] ?? null) : null;
+  return { dates, owed, paid: bill.paidAmount, left, next, done: dates.length > 0 && left === 0 };
+}
 
 export function useBills(from: string, to: string) {
   const path = `/finance/bills?from=${from}&to=${to}`;
@@ -500,8 +517,8 @@ export const usePayBill = () =>
  * and that spread over the days left.
  */
 export function safeToSpend(available: number, bills: Bill[], period: { from: string; to: string }, todayDay: string) {
-  const unpaid = bills.filter((b) => b.active && !b.paidOn && dueDateIn(b, period.from, period.to));
-  const due = sum(unpaid.map((b) => b.amount));
+  const unpaid = bills.filter((b) => b.active && billStatus(b, period.from, period.to).left > 0);
+  const due = sum(unpaid.map((b) => billStatus(b, period.from, period.to).left));
   const safe = sum([available, -due]);
   const daysLeft = Math.max(1, Math.round((fromDay(period.to).getTime() - fromDay(todayDay).getTime()) / 86400000) + 1);
   return { unpaid, due, safe, daysLeft, perDay: Math.max(0, Math.floor(safe / daysLeft)) };

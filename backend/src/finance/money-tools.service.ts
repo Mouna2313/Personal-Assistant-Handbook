@@ -16,12 +16,14 @@ const billView = (b: Bill, paid?: { date: Date; total: Prisma.Decimal }) => ({
   name: b.name,
   amount: b.amount.toNumber(),
   dueDay: b.dueDay,
+  everyDays: b.everyDays,
+  startDate: b.startDate ? dayString(b.startDate) : null,
   accountId: b.accountId,
   categoryId: b.categoryId,
   debtId: b.debtId,
   note: b.note,
   active: b.active,
-  /** The latest day it was paid between the dates asked about, if it was. */
+  /** The latest day it was paid between the dates asked about, if it was, and how much was paid in all then. */
   paidOn: paid ? dayString(paid.date) : null,
   paidAmount: paid ? paid.total.toNumber() : 0,
 });
@@ -115,10 +117,13 @@ export class MoneyToolsService {
       const d = await this.finance.ownDebt(userId, dto.debtId);
       if (d.direction !== 'owe') throw new BadRequestException('Only a debt you owe can have an instalment bill');
     }
+    if (dto.everyDays && !dto.startDate) throw new BadRequestException('Choose the first day a repeating bill is due');
     return {
       name: dto.name.trim(),
       amount: dto.amount,
       dueDay: dto.dueDay,
+      everyDays: dto.everyDays ?? null,
+      startDate: dto.everyDays && dto.startDate ? parseDay(dto.startDate) : null,
       accountId: dto.accountId ?? null,
       categoryId: dto.debtId ? null : (dto.categoryId ?? null),
       debtId: dto.debtId ?? null,

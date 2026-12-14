@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Icon } from "@/components/icons";
 import { Button, Card, Empty, Stat, Tile } from "@/components/ui";
-import { categoryLabel, dueDateIn, moneyFormatter, sum, useBills, useFinance, type Bill } from "@/features/finance/api";
+import { billStatus, categoryLabel, moneyFormatter, sum, useBills, useFinance, type Bill } from "@/features/finance/api";
 import { BillSheet, PayBillSheet } from "@/features/finance/bill-sheets";
 import { dueText, SafeToSpendCard, useCurrentPeriod } from "@/features/finance/bills-card";
 import { today } from "@/lib/dates";
@@ -22,9 +22,8 @@ export default function BillsPage() {
 
   const active = bills.filter((b) => b.active);
   const stopped = bills.filter((b) => !b.active);
-  const thisMonth = active.filter((b) => dueDateIn(b, period.from, period.to) || b.paidOn);
-  const unpaid = thisMonth.filter((b) => !b.paidOn);
-  const order = (b: Bill) => (b.paidOn ? "1" : "0") + (dueDateIn(b, period.from, period.to) ?? "9");
+  const status = (b: Bill) => billStatus(b, period.from, period.to);
+  const order = (b: Bill) => (status(b).left > 0 ? "0" + (status(b).next ?? "9") : "1" + (b.paidOn ?? ""));
 
   return (
     <>
@@ -42,9 +41,9 @@ export default function BillsPage() {
 
       {active.length > 0 && (
         <div className="grid grid-cols-3 gap-2.5">
-          <Stat value={format(sum(active.map((b) => b.amount)))} label="Every month" />
-          <Stat value={format(sum(thisMonth.filter((b) => b.paidOn).map((b) => b.paidAmount)))} label="Paid" />
-          <Stat value={format(sum(unpaid.map((b) => b.amount)))} label="Still to pay" accent />
+          <Stat value={format(sum(active.map((b) => status(b).owed)))} label="This month" />
+          <Stat value={format(sum(active.map((b) => b.paidAmount)))} label="Paid" />
+          <Stat value={format(sum(active.map((b) => status(b).left)))} label="Still to pay" accent />
         </div>
       )}
 
@@ -59,21 +58,23 @@ export default function BillsPage() {
               .slice()
               .sort((a, b) => order(a).localeCompare(order(b)))
               .map((b) => {
-                const late = !b.paidOn && (dueDateIn(b, period.from, period.to) ?? "9") < today();
+                const st = status(b);
+                const late = st.left > 0 && st.paid === 0 && !!st.next && st.next < today();
                 return (
                   <li key={b.id} className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
                     <button type="button" className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left" onClick={() => setSheet({ kind: "bill", bill: b })}>
-                      <Tile icon={b.debtId ? "bank" : b.paidOn ? "check" : "clock"} seed={b.name} />
+                      <Tile icon={st.done ? "check" : b.debtId ? "bank" : "clock"} seed={b.name} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-semibold">{b.name}</span>
                         <span className={`block text-[13px] ${late ? "font-semibold text-bad" : "text-muted"}`}>
-                          {dueText(b, period.from, period.to)}
+                          {dueText(b, period.from, period.to, format)}
+                          {b.everyDays ? ` · every ${b.everyDays === 7 ? "week" : `${b.everyDays} days`}` : ""}
                           {b.debtId ? " · EMI" : b.categoryId ? ` · ${categoryLabel(setup.categories, b.categoryId)}` : ""}
                         </span>
                       </span>
-                      <span className={`flex-none font-semibold tabular-nums ${b.paidOn ? "text-muted" : ""}`}>{format(b.paidOn ? b.paidAmount : b.amount)}</span>
+                      <span className={`flex-none font-semibold tabular-nums ${st.left > 0 ? "" : "text-muted"}`}>{format(st.left > 0 ? st.left : b.paidAmount || b.amount)}</span>
                     </button>
-                    {!b.paidOn && (
+                    {st.left > 0 && (
                       <Button onClick={() => setSheet({ kind: "pay", bill: b })} aria-label={`Pay ${b.name}`}>
                         Pay
                       </Button>
@@ -100,10 +101,12 @@ export default function BillsPage() {
         </Card>
       )}
 
-      <p className="text-center text-[13px] text-muted">Paying a bill adds it to your transactions. A bill paid without using Pay is not ticked off here, so it would still be set aside.</p>
+      <p className="text-center text-[13px] text-muted">
+        Paying a bill adds it to your transactions, so do not add it again yourself. Part of a bill can be paid at a time; the rest stays set aside until it is paid.
+      </p>
 
       {sheet?.kind === "bill" && <BillSheet setup={setup} bill={sheet.bill} onClose={() => setSheet(null)} />}
-      {sheet?.kind === "pay" && <PayBillSheet setup={setup} bill={sheet.bill} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "pay" && <PayBillSheet setup={setup} bill={sheet.bill} left={status(sheet.bill).left} onClose={() => setSheet(null)} />}
     </>
   );
 }

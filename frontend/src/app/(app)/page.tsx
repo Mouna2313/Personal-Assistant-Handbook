@@ -9,6 +9,7 @@ import { useActivities, useExerciseLogs, useWorkoutPlan } from "@/features/activ
 import { useBooks } from "@/features/books/api";
 import { classify, cycleInfo, PHASE_LABEL } from "@/features/cycle/logic";
 import { moneyFormatter, useFinance, useSummary } from "@/features/finance/api";
+import { HomeMoneyCard } from "@/features/finance/bills-card";
 import { sleepMinutes, useDays, useUpdateDay } from "@/features/days/api";
 import { dietFor, totals, useDiet, useMeals } from "@/features/food/api";
 import { doseDay, useDoseChecks, useMedicines } from "@/features/medicines/api";
@@ -166,6 +167,8 @@ export default function TodayPage() {
           <Row href="/body" icon="scale" title="Weight" text={latest ? `${latest.kg} kg on ${formatDay(latest.date, { day: "numeric", month: "short" })}` : "No weigh-in yet"} done={latest?.date === date} />
         </ul>
       </Card>
+
+      {finance?.accounts.some((a) => !a.archivedOn) && <HomeMoneyCard setup={finance} format={formatMoney} />}
     </>
   );
 }
