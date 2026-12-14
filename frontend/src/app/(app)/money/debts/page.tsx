@@ -51,10 +51,10 @@ function DebtCard({ debt, setup, format, onSheet }: { debt: Debt; setup: Finance
       </div>
       <Bar value={debt.repaid + debt.repaidBefore} max={debt.principal} />
       <p className="text-[13px] text-muted">
-        {format(debt.repaid + debt.repaidBefore)} repaid{debt.repaidBefore ? ` in all, ${format(debt.repaid)} of it since ${formatDay(debt.startDate, { day: "numeric", month: "short", year: "numeric" })}` : ""}
+        {format(debt.repaid + debt.repaidBefore)} repaid{debt.repaidBefore ? ` in all, ${format(debt.repaid)} of it recorded here` : ""}
         {debt.interestPaid ? `, plus ${format(debt.interestPaid)} interest` : ""}.
         {debt.emiAmount && ` Instalment ${format(debt.emiAmount)}${due ? `, next due ${relativeDay(due).toLowerCase() === "today" ? "today" : formatDay(due, { day: "numeric", month: "short" })} (in ${diffDays(today(), due)} days)` : ""}.`}
-        {left !== null && left > 0 && ` About ${left} instalments left.`}
+        {left !== null && left > 0 && ` About ${plan?.count || left} instalments left.`}
         {left === null && debt.emiAmount && " The instalment does not cover the interest, so it would never be paid off."}
       </p>
       {plan && plan.last && (
