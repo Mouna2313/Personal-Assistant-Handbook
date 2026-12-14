@@ -74,11 +74,12 @@ export function FormMessage({ text, ok }: { text: string; ok?: boolean }) {
   );
 }
 
-export function Stat({ value, label, accent }: { value: ReactNode; label: string; accent?: boolean }) {
+export function Stat({ value, label, accent, note }: { value: ReactNode; label: string; accent?: boolean; note?: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5 justify-center rounded-[14px] border border-line bg-surface px-1.5 py-3 text-center">
       <b className={cx("font-display leading-tight tabular-nums", String(value).length > 6 ? "text-[19px]" : "text-[26px]", accent && "text-accent")}>{value}</b>
       <span className="text-[11px] font-semibold text-muted">{label}</span>
+      {note && <span className="text-[11px] text-muted tabular-nums">{note}</span>}
     </div>
   );
 }

@@ -141,7 +141,7 @@ export default function DebtsPage() {
       </Link>
 
       <div className="grid grid-cols-3 gap-2.5">
-        <Stat value={format(owe)} label="You owe" accent />
+        <Stat value={format(owe)} label="You owe" note={allTotal > owe ? `${format(allTotal)} with interest` : undefined} accent />
         <Stat value={format(owed)} label="Owed to you" />
         <Stat value={format(monthlyEmi)} label="Instalments a month" />
       </div>
