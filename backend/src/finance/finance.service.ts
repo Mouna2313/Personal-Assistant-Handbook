@@ -549,6 +549,7 @@ export class FinanceService {
       note: d.note,
       closedOn: dayStringOrNull(d.closedOn),
       parentId: d.parentId,
+      dueDate: dayStringOrNull(d.dueDate),
       principal: money(d.openingAmount.add(before).add(more)),
       repaid: money(repaid),
       repaidBefore: money(before),
@@ -577,6 +578,7 @@ export class FinanceService {
       startDate: parseDay(dto.startDate),
       note: dto.note?.trim() ?? '',
       parentId: dto.parentId ?? null,
+      dueDate: dto.dueDate ? parseDay(dto.dueDate) : null,
     };
   }
 

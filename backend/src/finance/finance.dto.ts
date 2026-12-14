@@ -217,6 +217,10 @@ export class SaveDebtDto {
   @IsOptional() @IsString() @MaxLength(1000)
   note?: string;
 
+  /** When it must be repaid by, such as the date a pledged item has to be taken back. */
+  @IsOptional() @Nullable() @IsISO8601({ strict: true })
+  dueDate?: string | null;
+
   /** The debt this is one item of, such as one piece of jewellery in a pledge. */
   @IsOptional() @Nullable() @IsString()
   parentId?: string | null;

@@ -35,6 +35,17 @@ type SheetState =
 
 const longDay = (day: string) => formatDay(day, { day: "numeric", month: "short", year: "numeric" });
 
+/** "Repay by 31 Dec 2026 · in 17 days", marked when it is within a month or past. */
+function RepayBy({ day }: { day: string }) {
+  const days = diffDays(today(), day);
+  const soon = days <= 30;
+  return (
+    <span className={soon ? "font-semibold text-accent" : undefined}>
+      Repay by {longDay(day)} · {days < 0 ? `${-days} days late` : days === 0 ? "today" : `in ${days} days`}
+    </span>
+  );
+}
+
 /** One item of a debt, such as one piece of jewellery in a pledge, with its own amount and interest. */
 function ItemRow({ item, format, onSheet }: { item: Debt; format: (n: number) => string; onSheet: (s: SheetState) => void }) {
   const close = useCloseDebt();
@@ -45,6 +56,11 @@ function ItemRow({ item, format, onSheet }: { item: Debt; format: (n: number) =>
         <span className="font-semibold">{item.name}</span>
         <b className="tabular-nums">{format(item.closedOn ? item.principal : item.outstanding)}</b>
       </div>
+      {!item.closedOn && item.dueDate && (
+        <span className="text-[13px] text-muted">
+          <RepayBy day={item.dueDate} />
+        </span>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted">
         <span>
           {item.closedOn
@@ -91,6 +107,8 @@ function DebtCard({ debt, items, setup, format, onSheet }: { debt: Debt; items: 
     : null;
   const due = debt.emiDay && !debt.closedOn && debt.outstanding > 0 ? nextDue(debt.emiDay, today()) : null;
   const left = debt.emiAmount ? instalmentsLeft(debt.outstanding, debt.interestRate, debt.emiAmount) : null;
+  // The soonest repay-by date among the debt and its open items.
+  const nextRepay = [debt.closedOn ? null : debt.dueDate, ...openItems.map((i) => i.dueDate)].filter((d): d is string => !!d).sort()[0];
   const plan = owe && debt.emiAmount && !debt.closedOn ? payoffPlan(debt.outstanding, debt.interestRate, debt.emiAmount, firstDueFor(debt, today())) : null;
   const live = entries.filter((t) => !t.deletedAt);
 
@@ -112,6 +130,12 @@ function DebtCard({ debt, items, setup, format, onSheet }: { debt: Debt; items: 
         <span className="text-[13px] text-muted">left of {format(principal)}</span>
       </div>
       <Bar value={repaidAll} max={principal} />
+      {nextRepay && (
+        <span className="text-[13px] text-muted">
+          {group && "Next: "}
+          <RepayBy day={nextRepay} />
+        </span>
+      )}
       <p className="text-[13px] text-muted">
         {format(repaidAll)} repaid{debt.repaidBefore ? ` in all, ${format(debt.repaid)} of it recorded here` : ""}
         {interestPaid ? `, plus ${format(interestPaid)} interest` : ""}.

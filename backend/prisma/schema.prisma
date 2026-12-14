@@ -674,6 +674,8 @@ model Debt {
   startDate     DateTime  @db.Date
   note          String    @default("")
   closedOn      DateTime? @db.Date
+  /// When it must be repaid by, such as the date a pledged item has to be taken back.
+  dueDate       DateTime? @db.Date
   /// The debt this is one item of, such as one piece of jewellery in a pledge. Its own amount and interest count on their own.
   parentId      String?
   createdAt     DateTime  @default(now())

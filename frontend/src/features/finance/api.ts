@@ -383,6 +383,8 @@ export interface Debt {
   closedOn: string | null;
   /** The debt this is one item of, such as one piece of jewellery in a pledge. */
   parentId: string | null;
+  /** When it must be repaid by, such as the date a pledged item has to be taken back. */
+  dueDate: string | null;
   /** Borrowed or lent in all: the full amount first borrowed (or the opening amount) plus anything added since. */
   principal: number;
   /** Repaid since it was added here. */

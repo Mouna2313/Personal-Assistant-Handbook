@@ -65,6 +65,7 @@ export function DebtSheet({
   const [emiDay, setEmiDay] = useState(debt?.emiDay ? String(debt.emiDay) : "");
   const [tenure, setTenure] = useState(debt?.tenureMonths ? String(debt.tenureMonths) : "");
   const [note, setNote] = useState(debt?.note ?? "");
+  const [dueDate, setDueDate] = useState(debt?.dueDate ?? "");
   const [error, setError] = useState("");
 
   const owe = direction === "owe";
@@ -115,6 +116,7 @@ export function DebtSheet({
         startDate,
         note: note.trim(),
         parentId: parentId || null,
+        dueDate: dueDate || null,
         ...(!debt && startAmount ? { startAccountId: moveAccount, startAmount } : {}),
       },
       { onSuccess: onClose, onError: (e) => setError(e.message) },
@@ -235,6 +237,7 @@ export function DebtSheet({
           Work out the instalment{principalForEmi ? ` for ${format(principalForEmi)}` : ""}
         </Button>
       )}
+      <Field id="debt-due" label="Repay by (optional)" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
       <TextArea id="debt-note" label="Note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
       <FormMessage text={error} />
     </Sheet>
