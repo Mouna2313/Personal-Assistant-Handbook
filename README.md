@@ -4,7 +4,7 @@ A private daily log for food, activity, sleep, self care, reading, cycle, medici
 
 - **backend/**: NestJS API with Prisma and PostgreSQL. Sign-in, each user's data and photos.
 - **frontend/**: the new app, built with Next.js, TypeScript and Tailwind CSS.
-- **legacy-frontend/**: the original screens as plain HTML, CSS and JavaScript, served by the backend. They stay until every section has moved to the new app.
+- **legacy-frontend/**: the original screens as plain HTML, CSS and JavaScript. The backend serves them locally when `FRONTEND_DIR` is not set; the deployed image serves the new app instead.
 - **docker-compose.yml**: the local PostgreSQL database and mail catcher.
 
 ## The new app
@@ -115,6 +115,17 @@ For real email, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL
 ## Deploy for free (Render and Neon)
 
 The app runs as one Docker image (see `Dockerfile`). `render.yaml` describes the Render service.
+
+The image builds the new app with `npm run build:static`, which makes plain files in `frontend/out`, and the backend serves them from the same address as the API (`FRONTEND_DIR`). Next.js puts a few small scripts inside each page; the build lists their hashes in `csp-hashes.json`, and the backend's Content-Security-Policy allows exactly those.
+
+**After the first deploy of the new app**, copy each account's records from the original app into the new tables, once, from your machine:
+
+```bash
+cd backend
+DATABASE_URL="<neon connection string>" npm run data:migrate -- you@example.com
+```
+
+Until then that account looks empty in the new app. Nothing is lost: the original records are left as they are.
 
 1. **Database.** Create a project at https://neon.tech. Copy the connection string with connection pooling switched off.
 2. **App.** At https://render.com choose New, Blueprint, and pick this repository. Render reads `render.yaml`.

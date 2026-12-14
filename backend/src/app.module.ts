@@ -3,7 +3,6 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
-import { join, resolve } from 'path';
 import { AuthModule } from './auth/auth.module';
 import { ActivityModule } from './activity/activity.module';
 import { BooksModule } from './books/books.module';
@@ -19,17 +18,19 @@ import { FilesModule } from './files/files.module';
 import { HealthController } from './health.controller';
 import { MailModule } from './mail/mail.module';
 import { PrismaModule } from './prisma.module';
+import { SCREENS_DIR } from './screens';
 import { WeightModule } from './weight/weight.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),
-    // The original screens are plain static files, served from the same origin as the API.
-    // They stay in place until every section has moved to the Next.js app in /frontend.
+    // The screens are plain static files, served from the same origin as the API: the new app's built
+    // files in the deployed image, or the original screens locally. "/food" is served from food.html.
     ServeStaticModule.forRoot({
-      rootPath: resolve(process.env.FRONTEND_DIR || join(process.cwd(), '..', 'legacy-frontend')),
+      rootPath: SCREENS_DIR,
       exclude: ['/api/{*splat}'],
+      serveStaticOptions: { extensions: ['html'] },
     }),
     PrismaModule,
     MailModule,

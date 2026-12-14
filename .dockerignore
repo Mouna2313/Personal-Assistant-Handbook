@@ -7,3 +7,5 @@
 data-export
 backend/uploads
 *.log
+**/.next
+frontend/out
