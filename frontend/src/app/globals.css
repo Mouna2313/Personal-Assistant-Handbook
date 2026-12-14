@@ -17,6 +17,9 @@
   --good: #1c7a6c;
   --warn: #a85a08;
   --bad: #b3261e;
+  /* Chart series: money in and money out. Validated for colour blindness on this surface. */
+  --series-in: #257de0;
+  --series-out: #f47230;
   color-scheme: light;
 }
 
@@ -34,6 +37,8 @@
     --good: #5cc9b6;
     --warn: #f0a957;
     --bad: #f2877f;
+    --series-in: #338ced;
+    --series-out: #e76624;
     color-scheme: dark;
   }
 }
@@ -51,6 +56,8 @@
   --good: #5cc9b6;
   --warn: #f0a957;
   --bad: #f2877f;
+  --series-in: #338ced;
+  --series-out: #e76624;
   color-scheme: dark;
 }
 

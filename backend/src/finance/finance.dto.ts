@@ -150,3 +150,75 @@ export class SummaryQueryDto {
   @IsISO8601({ strict: true })
   to: string;
 }
+
+export const DEBT_DIRECTIONS = ['owe', 'owed'] as const;
+
+export class SaveDebtDto {
+  @IsIn(DEBT_DIRECTIONS)
+  direction: 'owe' | 'owed';
+
+  @IsString() @MinLength(1) @MaxLength(60)
+  name: string;
+
+  @IsOptional() @IsString() @MaxLength(80)
+  counterparty?: string;
+
+  /** What was already outstanding, without money moving through an account now. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(MAX_AMOUNT)
+  openingAmount?: number;
+
+  @IsOptional() @Nullable() @IsNumber({ maxDecimalPlaces: 3 }) @Min(0) @Max(100)
+  interestRate?: number | null;
+
+  @IsOptional() @Nullable() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(MAX_AMOUNT)
+  emiAmount?: number | null;
+
+  @IsOptional() @Nullable() @IsInt() @Min(1) @Max(28)
+  emiDay?: number | null;
+
+  @IsOptional() @Nullable() @IsInt() @Min(1) @Max(600)
+  tenureMonths?: number | null;
+
+  @IsISO8601({ strict: true })
+  startDate: string;
+
+  @IsOptional() @IsString() @MaxLength(1000)
+  note?: string;
+
+  /** Only when adding: money that moved through an account at the start, such as a loan paid into the bank. */
+  @IsOptional() @IsString()
+  startAccountId?: string;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(MAX_AMOUNT)
+  startAmount?: number;
+}
+
+export class DebtEntryDto {
+  /** "pay" repays it; "more" borrows or lends more. */
+  @IsIn(['pay', 'more'])
+  type: 'pay' | 'more';
+
+  @IsISO8601({ strict: true })
+  date: string;
+
+  @IsString()
+  accountId: string;
+
+  /** The principal: what changes how much is left. Can be 0 for a payment that is all interest. */
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(MAX_AMOUNT)
+  amount: number;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(MAX_AMOUNT)
+  interest?: number;
+
+  @IsOptional() @IsString()
+  interestCategoryId?: string;
+
+  @IsOptional() @IsString() @MaxLength(1000)
+  note?: string;
+}
+
+export class SetClosedDto {
+  @IsBoolean()
+  closed: boolean;
+}

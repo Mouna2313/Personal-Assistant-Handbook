@@ -154,7 +154,7 @@ DATABASE_URL="<neon connection string>" npm run data:import -- you@example.com .
 
 - `User`: one row per Google account.
 - `Profile`, `DayLog`, `WeightEntry`, `Measurement`, `DietSlot`, `Meal`, `PlanDay`, `ExerciseLog`, `ActivityLog`, `Routine`, `RoutineCheck`, `Medicine`, `DoseCheck`, `Book`, `BookNote`, `Photo`: one table per kind of record, used by the new app.
-- `FinanceSettings`, `AccountType`, `Account`, `Category`, `Transaction`, `TransactionEvent`, `Budget`: the Money section. See below.
+- `FinanceSettings`, `AccountType`, `Account`, `Category`, `Transaction`, `TransactionEvent`, `Budget`, `Debt`: the Money section. See below.
 - `Document`: the original app's JSON records, one per user, collection and id.
 - `StoredFile`: uploaded photos, stored in the database itself (up to 150 MB per account).
 
@@ -188,6 +188,9 @@ Every API route reads the signed-in user from the session cookie and only touche
 | `PUT, DELETE /api/finance/budgets/:categoryId` | A monthly limit for a category, or `overall` |
 | `/api/finance/transactions` | List (with filters and search), add, change, delete, `/:id/restore`, `/:id/history` |
 | `GET /api/finance/summary?from&to` | Income and spending by category and by day |
+| `/api/finance/debts` | Loans, EMIs and money lent: list, add, change, delete (only with nothing recorded), `PUT /:id/closed` |
+| `GET, POST /api/finance/debts/:id/entries` | Money moved against a debt: a repayment (principal plus interest) or more borrowed or lent |
+| `GET /api/finance/export?from&to` | An Excel workbook: transactions, months, categories, accounts and debts |
 | `GET /api/docs/:collection` | Original app: list a collection's records |
 | `PUT /api/docs/:collection/:id` | Create or replace a record |
 | `DELETE /api/docs/:collection/:id` | Delete a record |
@@ -205,7 +208,22 @@ Everything is set up by the person, from **Money, Accounts, categories, budgets 
 - **Monthly budgets**, for all spending or for one category with its subcategories.
 - **Currency, number style** (such as 1,50,000) **and the day a month starts**, for people paid on a fixed day.
 
-Only the three kinds of transaction are fixed: spent, received and transfer. A transfer moves money between two accounts and never counts as spending.
+Only the kinds of transaction are fixed: spent, received, transfer and debt. A transfer moves money between two accounts and never counts as spending.
+
+### Debts and EMIs
+
+**Money, Debts** keeps loans, EMIs and money lent apart from available money:
+
+- A debt is either owed by the person (a loan, an EMI, money borrowed) or owed to them (money lent). It can start with an amount already owed, or with money paid into or out of an account now.
+- Interest rate, instalment, due day and number of months are optional. The form can work out the usual instalment from the amount, rate and months.
+- A repayment is split into principal and interest. The principal is a `debt` transaction: it moves money in the account but is never income or spending. The interest is an ordinary spending row (income, for money lent) in a category the person picks. For a loan with an instalment, the split is suggested from a month's interest on what is left.
+- What is left = the amount at the start + more borrowed or lent − repaid. The screen shows the next due date and about how many instalments are left.
+- Debt transactions appear in the transaction lists. They are deleted and restored like any other, but changed only from Debts. A debt with money recorded against it is closed rather than deleted.
+- The overview shows "You owe" and "Owed to you" next to available money, and what is left after both.
+
+### Charts and Excel
+
+**Money, Charts and Excel download** shows received against spent for the last 6 or 12 months, spending added up through a month against the overall budget, and where the month's money went. Each chart has a table view. The same screen downloads an Excel workbook for any dates, built by `exceljs` on the server.
 
 Money is never lost by accident:
 

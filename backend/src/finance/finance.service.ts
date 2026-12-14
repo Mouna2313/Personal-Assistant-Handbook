@@ -1,9 +1,11 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Account, AccountType, Budget, Category, Prisma, Transaction } from '@prisma/client';
+import { Account, AccountType, Budget, Category, Debt, Prisma, Transaction } from '@prisma/client';
 import { dayString, dayStringOrNull, parseDay } from '../common/day';
 import { PrismaService } from '../prisma.module';
 import {
+  DebtEntryDto,
   SaveAccountDto,
+  SaveDebtDto,
   SaveAccountTypeDto,
   SaveCategoryDto,
   SaveTransactionDto,
@@ -69,6 +71,8 @@ export const transactionView = (t: Transaction) => ({
   payee: t.payee,
   note: t.note,
   tags: t.tags,
+  debtId: t.debtId,
+  direction: t.direction,
   deletedAt: t.deletedAt?.toISOString() ?? null,
   updatedAt: t.updatedAt.toISOString(),
 });
@@ -188,7 +192,7 @@ export class FinanceService {
   private async balances(userId: string, accountId?: string): Promise<Map<string, Money>> {
     const live = { userId, deletedAt: null };
     const [out, incoming, accounts] = await Promise.all([
-      this.prisma.transaction.groupBy({ by: ['accountId', 'kind'], where: { ...live, accountId }, _sum: { amount: true } }),
+      this.prisma.transaction.groupBy({ by: ['accountId', 'kind', 'direction'], where: { ...live, accountId }, _sum: { amount: true } }),
       this.prisma.transaction.groupBy({ by: ['toAccountId'], where: { ...live, kind: 'transfer', toAccountId: accountId ?? { not: null } }, _sum: { amount: true } }),
       this.prisma.account.findMany({ where: { userId, id: accountId }, select: { id: true, openingBalance: true } }),
     ]);
@@ -196,7 +200,8 @@ export class FinanceService {
     const add = (id: string | null, amount: Money) => id && result.has(id) && result.set(id, result.get(id)!.add(amount));
     for (const row of out) {
       const sum = row._sum.amount ?? new Decimal(0);
-      add(row.accountId, row.kind === 'income' ? sum : sum.neg());
+      // Income and money coming in against a debt (borrowed, or repaid to you) add; the rest takes away.
+      add(row.accountId, row.kind === 'income' || (row.kind === 'debt' && row.direction === 'in') ? sum : sum.neg());
     }
     for (const row of incoming) add(row.toAccountId, row._sum.amount ?? new Decimal(0));
     return result;
@@ -281,7 +286,7 @@ export class FinanceService {
     const parent = await this.ownCategory(userId, parentId);
     if (parent.id === selfId) throw new BadRequestException('A category cannot sit under itself');
     if (parent.parentId) throw new BadRequestException('Choose a main category. A subcategory cannot hold its own subcategories.');
-    if (parent.kind !== kind) throw new BadRequestException(`A ${kind} category must sit under a ${kind} category`);
+    if (parent.kind !== kind) throw new BadRequestException(kind === 'expense' ? 'A spending category must sit under a spending category' : 'An income category must sit under an income category');
     if (selfId && (await this.prisma.category.count({ where: { parentId: selfId } }))) {
       throw new BadRequestException('This category has subcategories, so it has to stay a main category');
     }
@@ -370,7 +375,7 @@ export class FinanceService {
       toAccountId = to.id;
     } else if (dto.categoryId) {
       const category = await this.ownCategory(userId, dto.categoryId);
-      if (category.kind !== dto.kind) throw new BadRequestException(`${category.name} is an ${category.kind} category`);
+      if (category.kind !== dto.kind) throw new BadRequestException(`${category.name} is ${category.kind === 'expense' ? 'a spending' : 'an income'} category`);
       if (category.archivedOn && existing?.categoryId !== category.id) throw new BadRequestException(`${category.name} is archived. Restore it to use it again.`);
       categoryId = category.id;
     }
@@ -428,6 +433,7 @@ export class FinanceService {
   async updateTransaction(userId: string, id: string, dto: SaveTransactionDto, source: ChangeSource = 'app') {
     const existing = await this.ownTransaction(userId, id);
     if (existing.deletedAt) throw new BadRequestException('Restore this transaction before changing it');
+    if (existing.debtId) throw new BadRequestException('This belongs to a debt. Change it from Debts.');
     const data = await this.transactionData(userId, dto, existing);
     const t = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.transaction.update({ where: { id }, data });
@@ -461,6 +467,147 @@ export class FinanceService {
     await this.ownTransaction(userId, id);
     const events = await this.prisma.transactionEvent.findMany({ where: { transactionId: id, userId }, orderBy: { createdAt: 'asc' } });
     return events.map((e) => ({ action: e.action, source: e.source, before: e.before, after: e.after, at: e.createdAt.toISOString() }));
+  }
+
+  /* ---------------- debts ---------------- */
+
+  private async ownDebt(userId: string, id: string) {
+    const debt = await this.prisma.debt.findFirst({ where: { id, userId } });
+    if (!debt) throw new NotFoundException('That debt does not exist');
+    return debt;
+  }
+
+  /** What is left, and what has been repaid so far, for each debt, from its transactions. */
+  private async debtTotals(userId: string, debtId?: string) {
+    const rows = await this.prisma.transaction.groupBy({
+      by: ['debtId', 'kind', 'direction'],
+      where: { userId, deletedAt: null, debtId: debtId ?? { not: null } },
+      _sum: { amount: true },
+      _max: { date: true },
+    });
+    return rows;
+  }
+
+  private debtView(d: Debt, rows: Awaited<ReturnType<FinanceService['debtTotals']>>) {
+    const mine = rows.filter((r) => r.debtId === d.id);
+    const total = (match: (r: (typeof mine)[number]) => boolean) => mine.filter(match).reduce((s, r) => s.add(r._sum.amount ?? 0), new Decimal(0));
+    // For a loan, money coming in is more borrowed and money going out repays it. Lending is the other way round.
+    const grows = d.direction === 'owe' ? 'in' : 'out';
+    const more = total((r) => r.kind === 'debt' && r.direction === grows);
+    const repaid = total((r) => r.kind === 'debt' && r.direction !== grows);
+    const interest = total((r) => r.kind !== 'debt');
+    const last = mine.reduce<Date | null>((latest, r) => (r._max.date && (!latest || r._max.date > latest) ? r._max.date : latest), null);
+    return {
+      id: d.id,
+      direction: d.direction,
+      name: d.name,
+      counterparty: d.counterparty,
+      openingAmount: money(d.openingAmount),
+      interestRate: d.interestRate ? d.interestRate.toNumber() : null,
+      emiAmount: d.emiAmount ? money(d.emiAmount) : null,
+      emiDay: d.emiDay,
+      tenureMonths: d.tenureMonths,
+      startDate: dayString(d.startDate),
+      note: d.note,
+      closedOn: dayStringOrNull(d.closedOn),
+      principal: money(d.openingAmount.add(more)),
+      repaid: money(repaid),
+      interestPaid: money(interest),
+      outstanding: money(d.openingAmount.add(more).sub(repaid)),
+      lastEntry: dayStringOrNull(last),
+    };
+  }
+
+  async debts(userId: string) {
+    const [debts, rows] = await Promise.all([this.prisma.debt.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } }), this.debtTotals(userId)]);
+    return debts.map((d) => this.debtView(d, rows));
+  }
+
+  private debtData(dto: SaveDebtDto) {
+    return {
+      name: dto.name.trim(),
+      counterparty: dto.counterparty?.trim() ?? '',
+      openingAmount: dto.openingAmount ?? 0,
+      interestRate: dto.interestRate ?? null,
+      emiAmount: dto.emiAmount ?? null,
+      emiDay: dto.emiDay ?? null,
+      tenureMonths: dto.tenureMonths ?? null,
+      startDate: parseDay(dto.startDate),
+      note: dto.note?.trim() ?? '',
+    };
+  }
+
+  async addDebt(userId: string, dto: SaveDebtDto, source: ChangeSource = 'app') {
+    const debt = await this.prisma.debt.create({ data: { userId, direction: dto.direction, ...this.debtData(dto) } });
+    // Money that moved through an account when the debt started, such as a loan paid into the bank.
+    if (dto.startAccountId && dto.startAmount) {
+      await this.addDebtEntry(userId, debt.id, { type: 'more', date: dto.startDate, accountId: dto.startAccountId, amount: dto.startAmount }, source);
+    }
+    return this.debtView(debt, await this.debtTotals(userId, debt.id));
+  }
+
+  async updateDebt(userId: string, id: string, dto: SaveDebtDto) {
+    const existing = await this.ownDebt(userId, id);
+    if (dto.direction !== existing.direction) throw new BadRequestException('A debt cannot switch between owed and lent. Make a new one instead.');
+    const debt = await this.prisma.debt.update({ where: { id }, data: this.debtData(dto) });
+    return this.debtView(debt, await this.debtTotals(userId, id));
+  }
+
+  async setDebtClosed(userId: string, id: string, closed: boolean, today: Date) {
+    await this.ownDebt(userId, id);
+    const debt = await this.prisma.debt.update({ where: { id }, data: { closedOn: closed ? today : null } });
+    return this.debtView(debt, await this.debtTotals(userId, id));
+  }
+
+  /** Deletes a debt with no money recorded against it. One with entries is closed instead, so its history stays. */
+  async removeDebt(userId: string, id: string) {
+    await this.ownDebt(userId, id);
+    if (await this.prisma.transaction.count({ where: { debtId: id } })) {
+      throw new ConflictException('Money has moved against this debt, so it is kept. Close it instead.');
+    }
+    await this.prisma.debt.delete({ where: { id } });
+  }
+
+  /**
+   * Money moving against a debt. "pay" is a repayment (made by you on a loan, or to you on money lent);
+   * "more" is borrowing or lending more. A repayment can carry interest, which is recorded as spending
+   * (or income, on money lent) in its own category, while the principal part is not spending at all.
+   */
+  async addDebtEntry(userId: string, debtId: string, dto: DebtEntryDto, source: ChangeSource = 'app') {
+    const debt = await this.ownDebt(userId, debtId);
+    if (debt.closedOn) throw new BadRequestException('This debt is closed. Reopen it to record money against it.');
+    const account = await this.ownAccount(userId, dto.accountId);
+    if (account.archivedOn) throw new BadRequestException(`${account.name} is archived. Restore it to use it again.`);
+    const interest = dto.type === 'pay' ? (dto.interest ?? 0) : 0;
+    if (!dto.amount && !interest) throw new BadRequestException('Enter the amount');
+
+    const interestKind = debt.direction === 'owe' ? 'expense' : 'income';
+    let interestCategoryId: string | null = null;
+    if (interest) {
+      if (!dto.interestCategoryId) throw new BadRequestException('Choose a category for the interest');
+      const category = await this.ownCategory(userId, dto.interestCategoryId);
+      if (category.kind !== interestKind) throw new BadRequestException(`Interest on this debt is ${interestKind === 'expense' ? 'spending' : 'income'}, so choose ${interestKind === 'expense' ? 'a spending' : 'an income'} category`);
+      interestCategoryId = category.id;
+    }
+
+    // Repaying a loan, or lending, takes money out of the account; borrowing, or being repaid, brings it in.
+    const out = (debt.direction === 'owe') === (dto.type === 'pay');
+    const base = { userId, date: parseDay(dto.date), accountId: account.id, debtId, payee: debt.counterparty || debt.name, note: dto.note?.trim() ?? '', tags: [] };
+    const created = await this.prisma.$transaction(async (tx) => {
+      const rows: Transaction[] = [];
+      if (dto.amount) rows.push(await tx.transaction.create({ data: { ...base, kind: 'debt', direction: out ? 'out' : 'in', amount: dto.amount } }));
+      if (interest) rows.push(await tx.transaction.create({ data: { ...base, kind: interestKind, amount: interest, categoryId: interestCategoryId } }));
+      for (const row of rows) await tx.transactionEvent.create({ data: { userId, transactionId: row.id, action: 'create', source, after: snapshot(row) } });
+      return rows;
+    });
+    return created.map(transactionView);
+  }
+
+  /** Everything recorded against one debt, newest first, including deleted entries so they can be restored. */
+  async debtEntries(userId: string, debtId: string) {
+    await this.ownDebt(userId, debtId);
+    const rows = await this.prisma.transaction.findMany({ where: { userId, debtId }, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }] });
+    return rows.map(transactionView);
   }
 
   /* ---------------- summary ---------------- */

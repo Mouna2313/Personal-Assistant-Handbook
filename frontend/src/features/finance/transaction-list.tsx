@@ -3,27 +3,34 @@
 import { Icon } from "@/components/icons";
 import { Empty, Tile } from "@/components/ui";
 import { relativeDay } from "@/lib/dates";
-import { categoryLabel, moneyIcon, sum, topOf, type FinanceSetup, type Transaction } from "./api";
+import { categoryLabel, debtEntryLabel, moneyIcon, sum, topOf, useDebts, type FinanceSetup, type Transaction } from "./api";
 
 /** One transaction as a row: what, where from, and the amount (green for money in, plain for money out). */
 export function TransactionRow({ t, setup, format, onOpen }: { t: Transaction; setup: FinanceSetup; format: (n: number) => string; onOpen: (t: Transaction) => void }) {
+  const { data: debts = [] } = useDebts();
+  const debt = t.debtId ? debts.find((d) => d.id === t.debtId) : undefined;
   const account = setup.accounts.find((a) => a.id === t.accountId);
   const to = setup.accounts.find((a) => a.id === t.toAccountId);
   const top = topOf(setup.categories, t.categoryId);
-  const title = t.kind === "transfer" ? `${account?.name ?? "?"} → ${to?.name ?? "?"}` : t.payee || categoryLabel(setup.categories, t.categoryId);
-  const sub = [t.kind === "transfer" ? "Transfer" : t.payee ? categoryLabel(setup.categories, t.categoryId) : null, t.kind !== "transfer" ? account?.name : null, ...t.tags.map((x) => `#${x}`), t.note]
+  const title = t.kind === "transfer" ? `${account?.name ?? "?"} → ${to?.name ?? "?"}` : t.kind === "debt" ? (debt?.name ?? "Debt") : t.payee || categoryLabel(setup.categories, t.categoryId);
+  const sub = [
+    t.kind === "transfer" ? "Transfer" : t.debtId ? debtEntryLabel(debt, t) : t.payee ? categoryLabel(setup.categories, t.categoryId) : null,
+    t.kind !== "transfer" ? account?.name : null,
+    ...t.tags.map((x) => `#${x}`),
+    t.note,
+  ]
     .filter(Boolean)
     .join(" · ");
   return (
     <li className="border-t border-line first:border-t-0">
       <button type="button" onClick={() => onOpen(t)} className="flex w-full cursor-pointer items-center gap-3 py-2.5 text-left">
-        <Tile icon={t.kind === "transfer" ? "swap" : moneyIcon(top?.icon ?? "tag")} seed={top?.name ?? t.kind} color={top?.color || undefined} />
+        <Tile icon={t.kind === "transfer" ? "swap" : t.kind === "debt" ? "bank" : moneyIcon(top?.icon ?? "tag")} seed={top?.name ?? debt?.name ?? t.kind} color={top?.color || undefined} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{title}</span>
           {sub && <span className="block truncate text-[13px] text-muted">{sub}</span>}
         </span>
-        <span className={`flex-none font-semibold tabular-nums ${t.kind === "income" ? "text-good" : t.kind === "transfer" ? "text-muted" : "text-ink"}`}>
-          {t.kind === "income" ? "+" : t.kind === "expense" ? "−" : ""}
+        <span className={`flex-none font-semibold tabular-nums ${t.kind === "income" ? "text-good" : t.kind === "transfer" || t.kind === "debt" ? "text-muted" : "text-ink"}`}>
+          {t.kind === "income" || (t.kind === "debt" && t.direction === "in") ? "+" : t.kind === "expense" || (t.kind === "debt" && t.direction === "out") ? "−" : ""}
           {format(t.amount)}
         </span>
       </button>

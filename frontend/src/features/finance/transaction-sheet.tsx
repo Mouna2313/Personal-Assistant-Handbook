@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Button, Field, FormMessage, Select, Tabs, TextArea } from "@/components/ui";
 import { Sheet } from "@/components/ui/sheet";
@@ -7,9 +8,11 @@ import { formatDay, today } from "@/lib/dates";
 import {
   categoryLabel,
   categoryTree,
+  debtEntryLabel,
   KINDS,
   moneyFormatter,
   parseAmount,
+  useDebts,
   useHistory,
   useRemoveTransaction,
   useSaveTransaction,
@@ -41,21 +44,71 @@ function changes(event: HistoryEvent, setup: FinanceSetup, format: (n: number) =
     .join("; ");
 }
 
-/** Adds a transaction, or changes or deletes one. */
-export function TransactionSheet({
-  setup,
-  transaction,
-  initial,
-  payees,
-  onClose,
-}: {
+type Props = {
   setup: FinanceSetup;
   transaction: Transaction | null;
   /** Starting values for a new one, such as the account being looked at. */
   initial?: Partial<Transaction>;
   payees: string[];
   onClose: () => void;
-}) {
+};
+
+/** Adds a transaction, or changes or deletes one. One that belongs to a debt is changed from Debts instead. */
+export function TransactionSheet(props: Props) {
+  return props.transaction?.debtId ? <DebtEntrySheet {...props} transaction={props.transaction} /> : <EditTransactionSheet {...props} />;
+}
+
+/** A transaction recorded against a debt: shown here, deleted here, but changed from the debt itself. */
+function DebtEntrySheet({ setup, transaction, onClose }: Props & { transaction: Transaction }) {
+  const { data: debts = [] } = useDebts();
+  const remove = useRemoveTransaction();
+  const format = moneyFormatter(setup.settings);
+  const debt = debts.find((d) => d.id === transaction.debtId);
+  return (
+    <Sheet
+      title={debtEntryLabel(debt, transaction)}
+      onClose={onClose}
+      footer={
+        <>
+          <Button
+            className="mr-auto"
+            onClick={() => {
+              remove.mutate(transaction.id);
+              onClose();
+            }}
+          >
+            Delete
+          </Button>
+          <Button variant="primary" onClick={onClose}>
+            Done
+          </Button>
+        </>
+      }
+    >
+      <p className="font-display text-[30px] font-bold tabular-nums">{format(transaction.amount)}</p>
+      <p className="text-[14px] text-muted">
+        {formatDay(transaction.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · {setup.accounts.find((a) => a.id === transaction.accountId)?.name}
+        {transaction.categoryId && ` · ${categoryLabel(setup.categories, transaction.categoryId)}`}
+      </p>
+      {transaction.note && <p className="text-[14px]">{transaction.note}</p>}
+      <p className="text-[13px] text-muted">
+        This is part of <b className="text-ink">{debt?.name ?? "a debt"}</b>. To record it differently, delete it and add it again from{" "}
+        <Link href="/money/debts" className="font-semibold text-accent">
+          Debts
+        </Link>
+        .
+      </p>
+    </Sheet>
+  );
+}
+
+function EditTransactionSheet({
+  setup,
+  transaction,
+  initial,
+  payees,
+  onClose,
+}: Props) {
   const save = useSaveTransaction();
   const remove = useRemoveTransaction();
   const format = moneyFormatter(setup.settings);
@@ -64,7 +117,7 @@ export function TransactionSheet({
   const usable = (id: string | null | undefined) => setup.accounts.filter((a) => !a.archivedOn || a.id === id);
   const firstAccount = usable(start.accountId)[0]?.id ?? "";
 
-  const [kind, setKind] = useState<TransactionKind>(start.kind ?? "expense");
+  const [kind, setKind] = useState<Exclude<TransactionKind, "debt">>(start.kind && start.kind !== "debt" ? start.kind : "expense");
   const [amount, setAmount] = useState(start.amount ? String(start.amount) : "");
   const [date, setDate] = useState(start.date ?? today());
   const [accountId, setAccountId] = useState(start.accountId ?? firstAccount);
@@ -79,7 +132,7 @@ export function TransactionSheet({
 
   const tree = kind === "transfer" ? [] : categoryTree(setup.categories, kind, true).filter(({ parent }) => !parent.archivedOn || parent.id === categoryId || start.categoryId === parent.id);
 
-  function changeKind(next: TransactionKind) {
+  function changeKind(next: Exclude<TransactionKind, "debt">) {
     setKind(next);
     // A category belongs to one kind, so it is cleared when the kind changes.
     if (setup.categories.find((c) => c.id === categoryId)?.kind !== next) setCategoryId("");

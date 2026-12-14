@@ -51,6 +51,7 @@ model User {
   transactions      Transaction[]
   transactionEvents TransactionEvent[]
   budgets           Budget[]
+  debts             Debt[]
 }
 
 /// One person's goals and daily targets. Created with defaults the first time it is read.
@@ -492,7 +493,7 @@ model Account {
   archivedOn     DateTime? @db.Date
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type         AccountType   @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  type         AccountType   @relation(fields: [typeId], references: [id], onDelete: NoAction)
   transactions Transaction[] @relation("fromAccount")
   transfersIn  Transaction[] @relation("toAccount")
 
@@ -531,7 +532,7 @@ model Transaction {
   id          String    @id @default(cuid())
   userId      String
   date        DateTime  @db.Date
-  /// "expense", "income" or "transfer"
+  /// "expense", "income", "transfer", or "debt" for money moving in or out of an account against a debt
   kind        String
   /// Always positive. The kind says which way it goes.
   amount      Decimal   @db.Decimal(14, 2)
@@ -543,18 +544,24 @@ model Transaction {
   payee       String    @default("")
   note        String    @default("")
   tags        String[]  @default([])
+  /// The debt this belongs to: a "debt" row is borrowing, lending or a repayment; an expense or income row is its interest.
+  debtId      String?
+  /// For a "debt" row: "in" when money came into the account, "out" when it left.
+  direction   String?
   deletedAt   DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
   user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  account   Account            @relation("fromAccount", fields: [accountId], references: [id], onDelete: Restrict)
-  toAccount Account?           @relation("toAccount", fields: [toAccountId], references: [id], onDelete: Restrict)
+  account   Account            @relation("fromAccount", fields: [accountId], references: [id], onDelete: NoAction)
+  toAccount Account?           @relation("toAccount", fields: [toAccountId], references: [id], onDelete: NoAction)
   category  Category?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  debt      Debt?              @relation(fields: [debtId], references: [id], onDelete: NoAction)
   events    TransactionEvent[]
 
   @@index([userId, date])
   @@index([userId, accountId])
+  @@index([debtId])
 }
 
 /**
@@ -592,4 +599,38 @@ model Budget {
   category Category? @relation(fields: [categoryId], references: [id], onDelete: Cascade)
 
   @@unique([userId, categoryId])
+}
+
+/**
+ * Money owed: a loan or EMI the person pays ("owe"), or money they lent and are owed ("owed").
+ * Kept apart from accounts, so it never counts as money available to spend.
+ * What is left = openingAmount + more borrowed or lent - principal repaid, all from its "debt" transactions.
+ */
+model Debt {
+  id            String    @id @default(cuid())
+  userId        String
+  /// "owe" (a loan, EMI or money borrowed) or "owed" (money lent)
+  direction     String
+  name          String
+  /// The lender or the person who borrowed.
+  counterparty  String    @default("")
+  /// What was outstanding when it was added here, without money moving through an account.
+  openingAmount Decimal   @default(0) @db.Decimal(14, 2)
+  /// Yearly interest rate in percent, such as 10.5. Null for no interest.
+  interestRate  Decimal?  @db.Decimal(6, 3)
+  /// The fixed monthly instalment, for an EMI.
+  emiAmount     Decimal?  @db.Decimal(14, 2)
+  /// The day of the month an instalment is due, 1 to 28.
+  emiDay        Int?
+  /// The number of instalments in all.
+  tenureMonths  Int?
+  startDate     DateTime  @db.Date
+  note          String    @default("")
+  closedOn      DateTime? @db.Date
+  createdAt     DateTime  @default(now())
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@index([userId])
 }

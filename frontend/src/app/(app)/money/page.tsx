@@ -6,6 +6,7 @@ import { Icon } from "@/components/icons";
 import { Bar, Button, Card, Empty, Stat, Tile } from "@/components/ui";
 import { Hero } from "@/components/ui/hero";
 import {
+  debtTotals,
   moneyFormatter,
   moneyIcon,
   periodOf,
@@ -13,6 +14,7 @@ import {
   spentAgainst,
   sum,
   totalsByTop,
+  useDebts,
   useFinance,
   useSummary,
   useTransactions,
@@ -24,6 +26,7 @@ import { today } from "@/lib/dates";
 
 export default function MoneyPage() {
   const { data: setup } = useFinance();
+  const { data: debts = [] } = useDebts();
   const startDay = setup?.settings.monthStartDay ?? 1;
   const [anchor, setAnchor] = useState(today());
   const period = periodOf(anchor, startDay);
@@ -46,6 +49,8 @@ export default function MoneyPage() {
   const overall = setup.budgets.find((b) => b.categoryId === null);
   const spending = totalsByTop(summary, setup.categories, "expense");
   const isCurrent = period.to >= today();
+  const owing = debtTotals(debts);
+  const openDebts = debts.filter((d) => !d.closedOn);
 
   return (
     <>
@@ -119,6 +124,28 @@ export default function MoneyPage() {
             </ul>
           </Card>
 
+          <Card title="Debts" icon="bank" aside={<Link href="/money/debts" className="font-semibold text-accent">{openDebts.length ? "Open" : "Add"}</Link>}>
+            {openDebts.length === 0 ? (
+              <Empty>No loans, EMIs or money lent. Debts are kept apart from your accounts, so they never count as available money.</Empty>
+            ) : (
+              <Link href="/money/debts" className="grid grid-cols-2 gap-2.5">
+                <span className="flex flex-col rounded-xl bg-bg px-3 py-2.5">
+                  <span className="text-[12px] font-semibold text-muted">You owe</span>
+                  <b className="tabular-nums">{format(owing.owe)}</b>
+                </span>
+                <span className="flex flex-col rounded-xl bg-bg px-3 py-2.5">
+                  <span className="text-[12px] font-semibold text-muted">Owed to you</span>
+                  <b className="tabular-nums">{format(owing.owed)}</b>
+                </span>
+              </Link>
+            )}
+            {openDebts.length > 0 && (
+              <p className="text-[13px] text-muted">
+                What you have, less what you owe, plus what is owed to you: <b className="text-ink">{format(sum([total, -owing.owe, owing.owed]))}</b>
+              </p>
+            )}
+          </Card>
+
           <Card title="Spending by category" icon="chart" aside={period.label}>
             {spending.length === 0 ? (
               <Empty>Nothing spent in this month yet.</Empty>
@@ -152,10 +179,18 @@ export default function MoneyPage() {
         </>
       )}
 
-      <Link href="/money/setup" className="flex items-center justify-center gap-2 py-2 text-[14px] font-semibold text-accent">
-        <Icon name="gear" className="size-[18px]" />
-        Accounts, categories, budgets and currency
-      </Link>
+      <nav aria-label="More about money" className="flex flex-col">
+        {[
+          { href: "/money/debts", icon: "bank" as const, label: "Debts: loans, EMIs and money lent" },
+          { href: "/money/charts", icon: "chart" as const, label: "Charts and Excel download" },
+          { href: "/money/setup", icon: "gear" as const, label: "Accounts, categories, budgets and currency" },
+        ].map((l) => (
+          <Link key={l.href} href={l.href} className="flex items-center justify-center gap-2 py-2 text-[14px] font-semibold text-accent">
+            <Icon name={l.icon} className="size-[18px]" />
+            {l.label}
+          </Link>
+        ))}
+      </nav>
 
       {sheet && <TransactionSheet setup={setup} transaction={sheet === "new" ? null : sheet} payees={payees} onClose={() => setSheet(null)} />}
     </>

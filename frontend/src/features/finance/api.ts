@@ -6,7 +6,8 @@ import { api } from "@/lib/api";
 import { addDays, formatDay, fromDay, toDay } from "@/lib/dates";
 import { useAction, useLoad } from "@/lib/query";
 
-export type TransactionKind = "expense" | "income" | "transfer";
+/** "debt" is money moving against a loan or money lent. It is added from Debts, never from the transaction form. */
+export type TransactionKind = "expense" | "income" | "transfer" | "debt";
 export type CategoryKind = "expense" | "income";
 
 export interface FinanceSettings {
@@ -68,10 +69,13 @@ export interface Transaction {
   payee: string;
   note: string;
   tags: string[];
+  debtId: string | null;
+  /** For a "debt" row: "in" when money came into the account, "out" when it left. */
+  direction: "in" | "out" | null;
   deletedAt: string | null;
 }
 
-export type TransactionInput = Omit<Transaction, "id" | "deletedAt">;
+export type TransactionInput = Omit<Transaction, "id" | "deletedAt" | "debtId" | "direction">;
 
 export interface Summary {
   from: string;
@@ -90,7 +94,7 @@ export interface HistoryEvent {
   at: string;
 }
 
-export const KINDS: { value: TransactionKind; label: string }[] = [
+export const KINDS: { value: Exclude<TransactionKind, "debt">; label: string }[] = [
   { value: "expense", label: "Spent" },
   { value: "income", label: "Received" },
   { value: "transfer", label: "Transfer" },
@@ -107,12 +111,14 @@ const SETUP = "finance-setup";
 const TRANSACTIONS = "finance-transactions";
 const SUMMARY = "finance-summary";
 const DELETED = "finance-deleted";
+const DEBTS = "finance-debts";
+const DEBT_ENTRIES = "finance-debt-entries";
 
 /** Settings, account types, accounts with balances, categories and budgets. */
 export const useFinance = () => useLoad<FinanceSetup>(SETUP, "/finance/setup");
 
 /** Anything that changes money changes balances, lists and totals, so all of them are loaded again. */
-const ALL = [SETUP, TRANSACTIONS, SUMMARY, DELETED];
+const ALL = [SETUP, TRANSACTIONS, SUMMARY, DELETED, DEBTS, DEBT_ENTRIES];
 
 export interface TransactionFilter {
   from?: string;
@@ -288,4 +294,113 @@ export function spentAgainst(summary: Summary | undefined, categories: Category[
   if (!summary) return 0;
   if (categoryId === null) return summary.expense;
   return sum(summary.byCategory.filter((r) => r.kind === "expense" && (r.categoryId === categoryId || topOf(categories, r.categoryId)?.id === categoryId)).map((r) => r.total));
+}
+
+/* ---------------- debts ---------------- */
+
+export type DebtDirection = "owe" | "owed";
+
+export interface Debt {
+  id: string;
+  direction: DebtDirection;
+  name: string;
+  counterparty: string;
+  openingAmount: number;
+  /** Percent a year. */
+  interestRate: number | null;
+  emiAmount: number | null;
+  emiDay: number | null;
+  tenureMonths: number | null;
+  startDate: string;
+  note: string;
+  closedOn: string | null;
+  /** Borrowed or lent in all: the opening amount plus anything added since. */
+  principal: number;
+  repaid: number;
+  interestPaid: number;
+  outstanding: number;
+  lastEntry: string | null;
+}
+
+export type DebtInput = Omit<Debt, "id" | "closedOn" | "principal" | "repaid" | "interestPaid" | "outstanding" | "lastEntry"> & {
+  startAccountId?: string;
+  startAmount?: number;
+};
+
+export interface DebtEntryInput {
+  debtId: string;
+  /** "pay" repays it; "more" borrows or lends more. */
+  type: "pay" | "more";
+  date: string;
+  accountId: string;
+  amount: number;
+  interest?: number;
+  interestCategoryId?: string;
+  note?: string;
+}
+
+export const useDebts = () => useLoad<Debt[]>(DEBTS, "/finance/debts");
+
+export function useDebtEntries(id: string | null) {
+  return useQuery<Transaction[]>({ queryKey: [DEBT_ENTRIES, id], queryFn: () => api<Transaction[]>(`/finance/debts/${id}/entries`), enabled: !!id });
+}
+
+export const useSaveDebt = () =>
+  useAction<{ id?: string } & DebtInput, Debt>(({ id, ...body }) => (id ? api(`/finance/debts/${id}`, { method: "PATCH", body }) : api("/finance/debts", { method: "POST", body })), ALL);
+
+export const useRemoveDebt = () => useAction<string, void>((id) => api(`/finance/debts/${id}`, { method: "DELETE" }), ALL);
+
+export const useCloseDebt = () => useAction<{ id: string; closed: boolean }, Debt>(({ id, closed }) => api(`/finance/debts/${id}/closed`, { method: "PUT", body: { closed } }), ALL);
+
+export const useAddDebtEntry = () => useAction<DebtEntryInput, Transaction[]>(({ debtId, ...body }) => api(`/finance/debts/${debtId}/entries`, { method: "POST", body }), ALL);
+
+/** The usual monthly instalment for a loan: principal, yearly rate in percent, number of months. */
+export function emiFor(principal: number, ratePercent: number, months: number) {
+  const r = ratePercent / 12 / 100;
+  if (!months) return 0;
+  if (!r) return Math.round((principal / months) * 100) / 100;
+  const f = Math.pow(1 + r, months);
+  return Math.round(((principal * r * f) / (f - 1)) * 100) / 100;
+}
+
+/**
+ * How one instalment splits into interest and principal: a month's interest on what is left, and the rest
+ * off the principal. A suggestion; the lender's statement is what counts.
+ */
+export function splitInstalment(outstanding: number, ratePercent: number | null, instalment: number) {
+  const interest = ratePercent ? Math.min(instalment, Math.round(outstanding * (ratePercent / 12 / 100) * 100) / 100) : 0;
+  return { interest, principal: Math.min(outstanding, Math.round((instalment - interest) * 100) / 100) };
+}
+
+/** Roughly how many instalments are left, or null when they would never pay it off. */
+export function instalmentsLeft(outstanding: number, ratePercent: number | null, instalment: number) {
+  if (outstanding <= 0) return 0;
+  const r = (ratePercent ?? 0) / 12 / 100;
+  if (!r) return Math.ceil(outstanding / instalment);
+  if (instalment <= outstanding * r) return null;
+  return Math.ceil(-Math.log(1 - (r * outstanding) / instalment) / Math.log(1 + r));
+}
+
+/** The next date an instalment falls due, on or after `from`. */
+export function nextDue(emiDay: number, from: string) {
+  const d = fromDay(from);
+  const due = new Date(d.getFullYear(), d.getMonth(), emiDay);
+  if (due < new Date(d.getFullYear(), d.getMonth(), d.getDate())) due.setMonth(due.getMonth() + 1);
+  return toDay(due);
+}
+
+/** How much the person owes, and is owed, across open debts. */
+export function debtTotals(debts: Debt[]) {
+  const open = debts.filter((d) => !d.closedOn);
+  return {
+    owe: sum(open.filter((d) => d.direction === "owe").map((d) => d.outstanding)),
+    owed: sum(open.filter((d) => d.direction === "owed").map((d) => d.outstanding)),
+  };
+}
+
+/** What a debt row did, in words: "Repaid", "Borrowed", "Lent" or "Repaid to you". */
+export function debtEntryLabel(debt: Debt | undefined, t: Transaction) {
+  if (t.kind !== "debt") return debt?.direction === "owed" ? "Interest received" : "Interest paid";
+  if (debt?.direction === "owed") return t.direction === "out" ? "Lent" : "Repaid to you";
+  return t.direction === "in" ? "Borrowed" : "Repaid";
 }

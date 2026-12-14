@@ -1,24 +1,32 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
+import { Response } from 'express';
 import { AuthGuard, UserId } from '../auth/auth.guard';
 import { Today } from '../common/day';
 import {
+  DebtEntryDto,
   OrderDto,
   SaveAccountDto,
   SaveAccountTypeDto,
   SaveBudgetDto,
   SaveCategoryDto,
+  SaveDebtDto,
   SaveTransactionDto,
+  SetClosedDto,
   SummaryQueryDto,
   TransactionQueryDto,
   UpdateFinanceSettingsDto,
 } from './finance.dto';
+import { FinanceExportService } from './export.service';
 import { FinanceService } from './finance.service';
 
 /** Money: accounts, categories, budgets and transactions, all set up by the person. */
 @Controller('finance')
 @UseGuards(AuthGuard)
 export class FinanceController {
-  constructor(private readonly finance: FinanceService) {}
+  constructor(
+    private readonly finance: FinanceService,
+    private readonly exporter: FinanceExportService,
+  ) {}
 
   @Get('setup')
   setup(@UserId() userId: string) {
@@ -158,6 +166,56 @@ export class FinanceController {
   @Get('transactions/:id/history')
   history(@UserId() userId: string, @Param('id') id: string) {
     return this.finance.history(userId, id);
+  }
+
+  /* ---- debts: loans, EMIs and money lent ---- */
+
+  @Get('debts')
+  debts(@UserId() userId: string) {
+    return this.finance.debts(userId);
+  }
+
+  @Post('debts')
+  addDebt(@UserId() userId: string, @Body() body: SaveDebtDto) {
+    return this.finance.addDebt(userId, body);
+  }
+
+  @Patch('debts/:id')
+  updateDebt(@UserId() userId: string, @Param('id') id: string, @Body() body: SaveDebtDto) {
+    return this.finance.updateDebt(userId, id, body);
+  }
+
+  @Put('debts/:id/closed')
+  setDebtClosed(@UserId() userId: string, @Param('id') id: string, @Body() body: SetClosedDto, @Today() today: Date) {
+    return this.finance.setDebtClosed(userId, id, body.closed, today);
+  }
+
+  @Delete('debts/:id')
+  @HttpCode(204)
+  async removeDebt(@UserId() userId: string, @Param('id') id: string) {
+    await this.finance.removeDebt(userId, id);
+  }
+
+  @Get('debts/:id/entries')
+  debtEntries(@UserId() userId: string, @Param('id') id: string) {
+    return this.finance.debtEntries(userId, id);
+  }
+
+  @Post('debts/:id/entries')
+  addDebtEntry(@UserId() userId: string, @Param('id') id: string, @Body() body: DebtEntryDto) {
+    return this.finance.addDebtEntry(userId, id, body);
+  }
+
+  /** An Excel workbook of transactions, months, categories, accounts and debts between two dates. */
+  @Get('export')
+  async export(@UserId() userId: string, @Query() query: SummaryQueryDto, @Res() res: Response) {
+    const file = await this.exporter.workbook(userId, query.from, query.to);
+    res.set({
+      'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'content-disposition': `attachment; filename="daybook-money-${query.from}-to-${query.to}.xlsx"`,
+      'cache-control': 'no-store',
+    });
+    res.end(file);
   }
 
   @Get('summary')
