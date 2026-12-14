@@ -16,9 +16,24 @@ function sheet(book: Workbook, name: string, columns: { header: string; key: str
   return ws;
 }
 
-/** The first day of the month a date falls in, when months start on `startDay`. */
+/** The last Monday to Friday of a month (0-based month; overflow rolls into the year). */
+function lastWorkingDay(year: number, month: number) {
+  const d = new Date(Date.UTC(year, month + 1, 0));
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() - 1);
+  return d;
+}
+
+/**
+ * The first day of the month a date falls in, when months start on `startDay`.
+ * 0 is salary day, the last working day of the month, as in the app.
+ */
 function periodStart(date: string, startDay: number) {
   const [y, m, d] = date.split('-').map(Number);
+  if (startDay === 0) {
+    const day = new Date(Date.UTC(y, m - 1, d));
+    const thisPay = lastWorkingDay(y, m - 1);
+    return (day >= thisPay ? thisPay : lastWorkingDay(y, m - 2)).toISOString().slice(0, 10);
+  }
   const start = d >= startDay ? new Date(Date.UTC(y, m - 1, startDay)) : new Date(Date.UTC(y, m - 2, startDay));
   return start.toISOString().slice(0, 10);
 }

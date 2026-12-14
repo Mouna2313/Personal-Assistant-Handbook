@@ -8,6 +8,7 @@ import {
   categoryTree,
   moneyFormatter,
   moneyIcon,
+  periodOf,
   useFinance,
   useRestoreAccount,
   useRestoreCategory,
@@ -18,6 +19,7 @@ import {
   type CategoryKind,
 } from "@/features/finance/api";
 import { AccountSheet, AccountTypeSheet, BudgetSheet, CategorySheet } from "@/features/finance/setup-sheets";
+import { today } from "@/lib/dates";
 
 const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SGD", "AUD", "CAD", "JPY"];
 const LOCALES = [
@@ -106,12 +108,14 @@ function SettingsCard() {
         {!LOCALES.some((l) => l.value === locale) && <option value={locale}>{locale}</option>}
       </Select>
       <Select id="set-start" label="A month starts on" value={String(startDay)} onChange={(e) => setStartDay(Number(e.target.value))}>
+        <option value={0}>my salary day: the last working day of the month</option>
         {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
           <option key={d} value={d}>
             {d === 1 ? "the 1st (calendar months)" : `day ${d}, for example payday`}
           </option>
         ))}
       </Select>
+      {startDay === 0 && <p className="text-[13px] text-muted">Salary on the last weekday of the month: on the Friday before when the month ends on a Saturday or Sunday. Each month runs from one payday to the day before the next, and is named after the month the salary is for. This month is {periodOf(today(), 0).label}.</p>}
       {preview && <p className="text-[13px] text-muted">Amounts will look like {preview}.</p>}
       <FormMessage text={message.text} ok={message.ok} />
       <Button variant="primary" onClick={submit} disabled={save.isPending}>

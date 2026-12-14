@@ -232,14 +232,42 @@ export interface Period {
   from: string;
   to: string;
   label: string;
+  /** A short name for chart axes, such as "Dec" or "25 Nov". */
+  short: string;
+}
+
+/** `monthStartDay` 0 means months start on salary day: the last working day of the month. */
+export const SALARY_DAY = 0;
+
+/** The last Monday to Friday of a month (0-based month; any overflow rolls into the year). */
+export function lastWorkingDay(year: number, month: number) {
+  const d = new Date(year, month + 1, 0);
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1);
+  return d;
 }
 
 /**
  * The month a date falls in. A month starts on the person's chosen day, so with day 25
- * the "December" month runs from 25 November to 24 December.
+ * the "December" month runs from 25 November to 24 December. With salary day, it runs from
+ * one payday to the day before the next, and is named after the month the salary is for:
+ * paid on Mon 30 November, "December" runs from 30 November to 30 December.
  */
 export function periodOf(date: string, startDay: number): Period {
   const d = fromDay(date);
+  if (startDay === SALARY_DAY) {
+    let pay = lastWorkingDay(d.getFullYear(), d.getMonth() - 1);
+    let next = lastWorkingDay(d.getFullYear(), d.getMonth());
+    if (d >= next) [pay, next] = [next, lastWorkingDay(d.getFullYear(), d.getMonth() + 1)];
+    const from = toDay(pay);
+    const to = addDays(toDay(next), -1);
+    const named = new Date(next.getFullYear(), next.getMonth(), 1);
+    return {
+      from,
+      to,
+      label: `${named.toLocaleDateString("en-GB", { month: "long", year: "numeric" })} · ${formatDay(from, { day: "numeric", month: "short" })} to ${formatDay(to, { day: "numeric", month: "short" })}`,
+      short: named.toLocaleDateString("en-GB", { month: "short" }),
+    };
+  }
   let start = new Date(d.getFullYear(), d.getMonth(), startDay);
   if (d.getDate() < startDay) start = new Date(d.getFullYear(), d.getMonth() - 1, startDay);
   const from = toDay(start);
@@ -248,10 +276,10 @@ export function periodOf(date: string, startDay: number): Period {
     startDay === 1
       ? fromDay(from).toLocaleDateString("en-GB", { month: "long", year: "numeric" })
       : `${formatDay(from, { day: "numeric", month: "short" })} to ${formatDay(to, { day: "numeric", month: "short", year: "numeric" })}`;
-  return { from, to, label };
+  return { from, to, label, short: startDay === 1 ? fromDay(from).toLocaleDateString("en-GB", { month: "short" }) : formatDay(from, { day: "numeric", month: "short" }) };
 }
 
-export const shiftPeriod = (period: Period, by: number, startDay: number) => periodOf(by < 0 ? addDays(period.from, -1) : addDays(period.to, 1), startDay);
+export const shiftPeriod = (period: Pick<Period, "from" | "to">, by: number, startDay: number) => periodOf(by < 0 ? addDays(period.from, -1) : addDays(period.to, 1), startDay);
 
 /* ---------------- categories ---------------- */
 

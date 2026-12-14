@@ -206,7 +206,7 @@ Everything is set up by the person, from **Money, Accounts, categories, budgets 
 - **Accounts**, each with an opening balance. Balances come from the opening balance and every transaction.
 - **Categories and subcategories** for spending and income, each with a picture and colour. A new account starts with a suggested set, which can be changed or removed.
 - **Monthly budgets**, for all spending or for one category with its subcategories.
-- **Currency, number style** (such as 1,50,000) **and the day a month starts**, for people paid on a fixed day.
+- **Currency, number style** (such as 1,50,000) **and the day a month starts**: the 1st, a fixed day such as the 25th, or salary day, the last working day of the month (the Friday before when the month ends on a weekend). With salary day, each month runs from one payday to the day before the next and is named after the month the salary is for. It is stored as `monthStartDay` 0.
 
 Only the kinds of transaction are fixed: spent, received, transfer and debt. A transfer moves money between two accounts and never counts as spending.
 

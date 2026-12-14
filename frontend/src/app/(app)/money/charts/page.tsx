@@ -7,7 +7,7 @@ import { Button, Card, Empty, Field, FormMessage, Tabs } from "@/components/ui";
 import { axisFormatter, DataTable, Legend, MonthColumns, RunningTotal } from "@/features/finance/charts";
 import { moneyFormatter, periodOf, shiftPeriod, sum, totalsByTop, useFinance, useSummary, type Period } from "@/features/finance/api";
 import { PeriodNav } from "@/features/finance/transaction-list";
-import { addDays, diffDays, formatDay, fromDay, today } from "@/lib/dates";
+import { addDays, diffDays, formatDay, today } from "@/lib/dates";
 
 type Span = "6" | "12";
 
@@ -54,9 +54,8 @@ export default function MoneyChartsPage() {
 
   const months = trend.map((p) => {
     const rows = (trendSummary?.byDay ?? []).filter((r) => r.date >= p.from && r.date <= p.to);
-    const start = fromDay(p.from);
     return {
-      label: startDay === 1 ? start.toLocaleDateString("en-GB", { month: "short" }) : formatDay(p.from, { day: "numeric", month: "short" }),
+      label: p.short,
       long: p.label,
       income: sum(rows.filter((r) => r.kind === "income").map((r) => r.total)),
       expense: sum(rows.filter((r) => r.kind === "expense").map((r) => r.total)),
@@ -92,7 +91,7 @@ export default function MoneyChartsPage() {
 
       <ChartCard
         title="Received and spent"
-        aside={`${months[0].long.split(" to ")[0]} to now`}
+        aside={`Since ${formatDay(trend[0].from, { day: "numeric", month: "short", year: "numeric" })}`}
         legend={
           <Legend
             items={[

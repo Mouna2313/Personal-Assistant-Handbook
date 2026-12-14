@@ -30,7 +30,8 @@ export class UpdateFinanceSettingsDto {
   @IsOptional() @Matches(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/, { message: 'Number format must be a language tag such as en-IN' })
   locale?: string;
 
-  @IsOptional() @IsInt() @Min(1) @Max(28)
+  /** The day a month starts, 1 to 28, or 0 for salary day: the last working day of the month. */
+  @IsOptional() @IsInt() @Min(0) @Max(28)
   monthStartDay?: number;
 }
 
