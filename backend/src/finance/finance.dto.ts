@@ -195,6 +195,10 @@ export class SaveDebtDto {
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(MAX_AMOUNT)
   openingAmount?: number;
 
+  /** The full amount first borrowed or lent, for one that began before it was added here. */
+  @IsOptional() @Nullable() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(MAX_AMOUNT)
+  originalAmount?: number | null;
+
   @IsOptional() @Nullable() @IsNumber({ maxDecimalPlaces: 3 }) @Min(0) @Max(100)
   interestRate?: number | null;
 

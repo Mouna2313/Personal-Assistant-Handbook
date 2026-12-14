@@ -38,6 +38,7 @@ export function DebtSheet({ setup, debt, direction: startDirection, onClose }: {
   const [counterparty, setCounterparty] = useState(debt?.counterparty ?? "");
   const [startDate, setStartDate] = useState(debt?.startDate ?? today());
   const [opening, setOpening] = useState(debt ? String(debt.openingAmount || "") : "");
+  const [original, setOriginal] = useState(debt?.originalAmount ? String(debt.originalAmount) : "");
   const [moveAccount, setMoveAccount] = useState("");
   const [moveAmount, setMoveAmount] = useState("");
   const [rate, setRate] = useState(debt?.interestRate != null ? String(debt.interestRate) : "");
@@ -60,14 +61,16 @@ export function DebtSheet({ setup, debt, direction: startDirection, onClose }: {
 
   function submit() {
     const openingAmount = optionalNumber(opening);
+    const originalAmount = optionalNumber(original);
     const interestRate = optionalNumber(rate);
     const emiAmount = optionalNumber(emi);
     const day = optionalNumber(emiDay);
     const months = optionalNumber(tenure);
     const startAmount = moveAmount ? parseAmount(moveAmount) : null;
     if (!name.trim()) return setError(owe ? "Give it a name, for example Bike loan." : "Give it a name, for example Lent to Jemimah.");
-    if ([openingAmount, interestRate, emiAmount, day, months].some((n) => Number.isNaN(n))) return setError("Use numbers only in the amount fields.");
+    if ([openingAmount, originalAmount, interestRate, emiAmount, day, months].some((n) => Number.isNaN(n))) return setError("Use numbers only in the amount fields.");
     if (openingAmount !== null && openingAmount < 0) return setError("The amount already owed cannot be below zero.");
+    if (originalAmount !== null && originalAmount < (openingAmount ?? 0)) return setError(`The full amount first ${owe ? "borrowed" : "lent"} cannot be less than what is owed now.`);
     if (moveAmount && startAmount === null) return setError("Enter the amount that moved, or leave it empty.");
     if (startAmount && !moveAccount) return setError("Choose the account the money moved through.");
     if (!debt && !openingAmount && !startAmount) return setError(owe ? "Enter how much you owe, or the amount paid into an account." : "Enter how much is owed to you, or the amount paid out of an account.");
@@ -81,6 +84,7 @@ export function DebtSheet({ setup, debt, direction: startDirection, onClose }: {
         name: name.trim(),
         counterparty: counterparty.trim(),
         openingAmount: openingAmount ?? 0,
+        originalAmount: originalAmount || null,
         interestRate,
         emiAmount,
         emiDay: day,
@@ -137,6 +141,15 @@ export function DebtSheet({ setup, debt, direction: startDirection, onClose }: {
         inputMode="decimal"
         value={opening}
         onChange={(e) => setOpening(e.target.value)}
+      />
+      <Field
+        id="debt-original"
+        label={`${owe ? "Full loan amount" : "Full amount lent"} (${setup.settings.currency})`}
+        hint={`If it began before you added it here, the amount first ${owe ? "borrowed" : "lent"}, so the bar shows the whole of it.`}
+        inputMode="decimal"
+        placeholder="Optional"
+        value={original}
+        onChange={(e) => setOriginal(e.target.value)}
       />
       {!debt && (
         <div className="flex gap-3">

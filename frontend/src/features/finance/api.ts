@@ -359,6 +359,8 @@ export interface Debt {
   name: string;
   counterparty: string;
   openingAmount: number;
+  /** The full amount first borrowed or lent, for one that began before it was added here. */
+  originalAmount: number | null;
   /** Percent a year. */
   interestRate: number | null;
   emiAmount: number | null;
@@ -367,15 +369,18 @@ export interface Debt {
   startDate: string;
   note: string;
   closedOn: string | null;
-  /** Borrowed or lent in all: the opening amount plus anything added since. */
+  /** Borrowed or lent in all: the full amount first borrowed (or the opening amount) plus anything added since. */
   principal: number;
+  /** Repaid since it was added here. */
   repaid: number;
+  /** Repaid before it was added here: the full amount first borrowed less the opening amount. */
+  repaidBefore: number;
   interestPaid: number;
   outstanding: number;
   lastEntry: string | null;
 }
 
-export type DebtInput = Omit<Debt, "id" | "closedOn" | "principal" | "repaid" | "interestPaid" | "outstanding" | "lastEntry"> & {
+export type DebtInput = Omit<Debt, "id" | "closedOn" | "principal" | "repaid" | "repaidBefore" | "interestPaid" | "outstanding" | "lastEntry"> & {
   startAccountId?: string;
   startAmount?: number;
 };

@@ -531,6 +531,8 @@ export class FinanceService {
     const more = total((r) => r.kind === 'debt' && r.direction === grows);
     const repaid = total((r) => r.kind === 'debt' && r.direction !== grows);
     const interest = total((r) => r.kind !== 'debt');
+    // Paid off before it was added here: the gap between the full amount first borrowed and what was left then.
+    const before = d.originalAmount && d.originalAmount.gt(d.openingAmount) ? d.originalAmount.sub(d.openingAmount) : new Decimal(0);
     const last = mine.reduce<Date | null>((latest, r) => (r._max.date && (!latest || r._max.date > latest) ? r._max.date : latest), null);
     return {
       id: d.id,
@@ -538,6 +540,7 @@ export class FinanceService {
       name: d.name,
       counterparty: d.counterparty,
       openingAmount: money(d.openingAmount),
+      originalAmount: d.originalAmount ? money(d.originalAmount) : null,
       interestRate: d.interestRate ? d.interestRate.toNumber() : null,
       emiAmount: d.emiAmount ? money(d.emiAmount) : null,
       emiDay: d.emiDay,
@@ -545,8 +548,9 @@ export class FinanceService {
       startDate: dayString(d.startDate),
       note: d.note,
       closedOn: dayStringOrNull(d.closedOn),
-      principal: money(d.openingAmount.add(more)),
+      principal: money(d.openingAmount.add(before).add(more)),
       repaid: money(repaid),
+      repaidBefore: money(before),
       interestPaid: money(interest),
       outstanding: money(d.openingAmount.add(more).sub(repaid)),
       lastEntry: dayStringOrNull(last),
@@ -559,10 +563,12 @@ export class FinanceService {
   }
 
   private debtData(dto: SaveDebtDto) {
+    if (dto.originalAmount != null && dto.originalAmount < (dto.openingAmount ?? 0)) throw new BadRequestException('The full amount first borrowed cannot be less than what is owed now.');
     return {
       name: dto.name.trim(),
       counterparty: dto.counterparty?.trim() ?? '',
       openingAmount: dto.openingAmount ?? 0,
+      originalAmount: dto.originalAmount ?? null,
       interestRate: dto.interestRate ?? null,
       emiAmount: dto.emiAmount ?? null,
       emiDay: dto.emiDay ?? null,
