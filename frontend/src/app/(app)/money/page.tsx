@@ -10,6 +10,7 @@ import {
   moneyFormatter,
   moneyIcon,
   spentAgainst,
+  leftOver,
   sum,
   totalsByTop,
   useDebts,
@@ -46,7 +47,7 @@ export default function MoneyPage() {
   const total = sum(accounts.map((a) => a.balance));
   const income = summary?.income ?? 0;
   const expense = summary?.expense ?? 0;
-  const saved = sum([income, -expense]);
+  const { left: saved, repaid, lentNet } = leftOver(summary);
   const overall = setup.budgets.find((b) => b.categoryId === null);
   const spending = totalsByTop(summary, setup.categories, "expense");
   const isCurrent = dates.isCurrent;
@@ -100,8 +101,13 @@ export default function MoneyPage() {
           <div className="grid grid-cols-3 gap-2.5">
             <Stat value={format(income)} label="Received" />
             <Stat value={format(expense)} label="Spent" />
-            <Stat value={`${saved < 0 ? "−" : ""}${format(Math.abs(saved))}`} label={saved < 0 ? "Overspent" : "Saved"} accent />
+            <Stat value={`${saved < 0 ? "−" : ""}${format(Math.abs(saved))}`} label={saved < 0 ? "Short" : "Left over"} accent />
           </div>
+          {(repaid > 0 || lentNet !== 0) && (
+            <p className="text-center text-[13px] text-muted">
+              Left over is after {[repaid > 0 && `${format(repaid)} paid off loans`, lentNet > 0 && `${format(lentNet)} lent`, lentNet < 0 && `${format(-lentNet)} paid back to you`].filter(Boolean).join(" and ")}. Those are not spending, so they are not in Spent.
+            </p>
+          )}
           <RangeSummary range={period} summary={summary} startDay={startDay} format={format} />
           <a href={exportHref(period)} download className="flex items-center justify-center gap-2 text-[14px] font-semibold text-accent">
             <Icon name="down" className="size-[18px]" />
@@ -210,6 +216,23 @@ export default function MoneyPage() {
                     </li>
                   );
                 })}
+                {repaid > 0 && (
+                  <li className="border-t border-line pt-3">
+                    <Link href="/money/debts" className="flex items-baseline justify-between gap-2 text-[14px]">
+                      <span>
+                        <span className="font-semibold">Loan principal repaid</span>
+                        <span className="block text-[13px] text-muted">Not spending: it brings down what you owe. The interest is in Loan & card interest above.</span>
+                      </span>
+                      <b className="tabular-nums">{format(repaid)}</b>
+                    </Link>
+                  </li>
+                )}
+                {repaid > 0 && (
+                  <li className="flex items-baseline justify-between gap-2 text-[14px]">
+                    <span className="text-muted">Paid out in all</span>
+                    <b className="tabular-nums">{format(sum([expense, repaid]))}</b>
+                  </li>
+                )}
               </ul>
             )}
           </Card>

@@ -105,8 +105,20 @@ export interface Summary {
   to: string;
   income: number;
   expense: number;
+  /** Money that moved for debts in the range: loan principal repaid, more borrowed, money lent and paid back to you. */
+  debts?: { repaid: number; borrowed: number; lent: number; paidBack: number };
   byCategory: { kind: CategoryKind; categoryId: string | null; total: number; count: number }[];
   byDay: { kind: CategoryKind; date: string; total: number }[];
+}
+
+/**
+ * What was left after everything that went out, not only spending: loan principal repaid and money lent leave the
+ * accounts too, while money borrowed or paid back to you comes in.
+ */
+export function leftOver(summary: Summary | undefined) {
+  if (!summary) return { left: 0, repaid: 0, lentNet: 0 };
+  const d = summary.debts ?? { repaid: 0, borrowed: 0, lent: 0, paidBack: 0 };
+  return { left: sum([summary.income, -summary.expense, -d.repaid, d.borrowed, -d.lent, d.paidBack]), repaid: d.repaid, lentNet: sum([d.lent, -d.paidBack]) };
 }
 
 export interface HistoryEvent {

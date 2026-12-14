@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Icon } from "@/components/icons";
 import { Card, Empty, Stat, Tabs } from "@/components/ui";
 import { axisFormatter, DataTable, Legend, MonthColumns, RunningTotal } from "@/features/finance/charts";
-import { moneyFormatter, shiftPeriod, sum, totalsByTop, useFinance, useSummary, type Period } from "@/features/finance/api";
+import { leftOver, moneyFormatter, shiftPeriod, sum, totalsByTop, useFinance, useSummary, type Period } from "@/features/finance/api";
 import { exportHref, monthsBetween, RangePicker, RangeSummary, useDateRange } from "@/features/finance/range-picker";
 import { addDays, diffDays, formatDay, today } from "@/lib/dates";
 
@@ -80,7 +80,7 @@ export default function MoneyChartsPage() {
   const income = totalsByTop(summary, setup.categories, "income");
   const spent = summary?.expense ?? 0;
   const received = summary?.income ?? 0;
-  const saved = sum([received, -spent]);
+  const saved = leftOver(summary).left;
 
   return (
     <>
@@ -94,7 +94,7 @@ export default function MoneyChartsPage() {
       <div className="grid grid-cols-3 gap-2.5">
         <Stat value={format(received)} label="Received" />
         <Stat value={format(spent)} label="Spent" />
-        <Stat value={`${saved < 0 ? "−" : ""}${format(Math.abs(saved))}`} label={saved < 0 ? "Overspent" : "Saved"} accent />
+        <Stat value={`${saved < 0 ? "−" : ""}${format(Math.abs(saved))}`} label={saved < 0 ? "Short" : "Left over"} accent />
       </div>
       <RangeSummary range={range} summary={summary} startDay={startDay} format={format} />
 

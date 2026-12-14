@@ -662,16 +662,22 @@ export class FinanceService {
     const to = parseDay(query.to);
     if (to < from) throw new BadRequestException('The end date is before the start date');
     const where = { userId, deletedAt: null, kind: { in: ['expense', 'income'] }, date: { gte: from, lte: to } };
-    const [byCategory, byDay] = await Promise.all([
+    const [byCategory, byDay, debtRows, debts] = await Promise.all([
       this.prisma.transaction.groupBy({ by: ['kind', 'categoryId'], where, _sum: { amount: true }, _count: true }),
       this.prisma.transaction.groupBy({ by: ['kind', 'date'], where, _sum: { amount: true }, orderBy: { date: 'asc' } }),
+      this.prisma.transaction.groupBy({ by: ['debtId', 'direction'], where: { userId, deletedAt: null, kind: 'debt', date: { gte: from, lte: to } }, _sum: { amount: true } }),
+      this.prisma.debt.findMany({ where: { userId }, select: { id: true, direction: true } }),
     ]);
     const total = (kind: string) => byCategory.filter((r) => r.kind === kind).reduce((sum, r) => sum.add(r._sum.amount ?? 0), new Decimal(0));
+    // Money that moved for debts: not spending or income, but it still left or reached the accounts.
+    const owes = new Map(debts.map((d) => [d.id, d.direction]));
+    const debtSum = (dir: string, flow: string) => debtRows.filter((r) => r.debtId && owes.get(r.debtId) === dir && r.direction === flow).reduce((sum, r) => sum.add(r._sum.amount ?? 0), new Decimal(0));
     return {
       from: query.from,
       to: query.to,
       income: money(total('income')),
       expense: money(total('expense')),
+      debts: { repaid: money(debtSum('owe', 'out')), borrowed: money(debtSum('owe', 'in')), lent: money(debtSum('owed', 'out')), paidBack: money(debtSum('owed', 'in')) },
       byCategory: byCategory.map((r) => ({ kind: r.kind, categoryId: r.categoryId, total: money(r._sum.amount ?? new Decimal(0)), count: r._count })),
       byDay: byDay.map((r) => ({ kind: r.kind, date: dayString(r.date), total: money(r._sum.amount ?? new Decimal(0)) })),
     };
