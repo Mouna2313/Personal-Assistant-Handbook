@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { Button, Field, FormMessage } from "@/components/ui";
+import { Button, Field, FormMessage, PasswordField } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { useAuthActions, useAuthOptions, useMe } from "@/lib/auth";
 
@@ -98,10 +98,9 @@ export default function LoginPage() {
         {mode === "up" && <Field id="name" label="Your name" autoComplete="name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />}
         <Field id="email" label="Email" type="email" inputMode="email" autoComplete="username" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
         {mode !== "forgot" && (
-          <Field
+          <PasswordField
             id="password"
             label="Password"
-            type="password"
             autoComplete={mode === "up" ? "new-password" : "current-password"}
             maxLength={128}
             hint={mode === "up" ? "At least 8 characters." : undefined}

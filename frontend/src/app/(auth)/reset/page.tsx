@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { Button, Field, FormMessage } from "@/components/ui";
+import { Button, FormMessage, PasswordField } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { useAuthActions } from "@/lib/auth";
 
@@ -52,10 +52,9 @@ export default function ResetPage() {
     <>
       <p className="text-center text-muted">Choose a new password for your account.</p>
       <form onSubmit={submit} noValidate className="flex flex-col gap-3">
-        <Field
+        <PasswordField
           id="new-password"
           label="New password"
-          type="password"
           autoComplete="new-password"
           maxLength={128}
           hint="At least 8 characters."
