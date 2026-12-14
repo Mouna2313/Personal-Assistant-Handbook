@@ -381,6 +381,8 @@ export interface Debt {
   startDate: string;
   note: string;
   closedOn: string | null;
+  /** The debt this is one item of, such as one piece of jewellery in a pledge. */
+  parentId: string | null;
   /** Borrowed or lent in all: the full amount first borrowed (or the opening amount) plus anything added since. */
   principal: number;
   /** Repaid since it was added here. */

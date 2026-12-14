@@ -548,6 +548,7 @@ export class FinanceService {
       startDate: dayString(d.startDate),
       note: d.note,
       closedOn: dayStringOrNull(d.closedOn),
+      parentId: d.parentId,
       principal: money(d.openingAmount.add(before).add(more)),
       repaid: money(repaid),
       repaidBefore: money(before),
@@ -575,10 +576,22 @@ export class FinanceService {
       tenureMonths: dto.tenureMonths ?? null,
       startDate: parseDay(dto.startDate),
       note: dto.note?.trim() ?? '',
+      parentId: dto.parentId ?? null,
     };
   }
 
+  /** An item belongs to a debt of the same kind that is not an item itself, and a debt with items cannot become one. */
+  private async checkDebtParent(userId: string, dto: SaveDebtDto, selfId?: string) {
+    if (!dto.parentId) return;
+    if (dto.parentId === selfId) throw new BadRequestException('A debt cannot be an item of itself.');
+    const parent = await this.ownDebt(userId, dto.parentId);
+    if (parent.parentId) throw new BadRequestException('Items cannot have items of their own. Choose the main debt.');
+    if (parent.direction !== dto.direction) throw new BadRequestException('An item must be the same kind of debt as the one it belongs to.');
+    if (selfId && (await this.prisma.debt.count({ where: { parentId: selfId } }))) throw new BadRequestException('This debt has items of its own, so it cannot be an item.');
+  }
+
   async addDebt(userId: string, dto: SaveDebtDto, source: ChangeSource = 'app') {
+    await this.checkDebtParent(userId, dto);
     const debt = await this.prisma.debt.create({ data: { userId, direction: dto.direction, ...this.debtData(dto) } });
     // Money that moved through an account when the debt started, such as a loan paid into the bank.
     if (dto.startAccountId && dto.startAmount) {
@@ -590,6 +603,7 @@ export class FinanceService {
   async updateDebt(userId: string, id: string, dto: SaveDebtDto) {
     const existing = await this.ownDebt(userId, id);
     if (dto.direction !== existing.direction) throw new BadRequestException('A debt cannot switch between owed and lent. Make a new one instead.');
+    await this.checkDebtParent(userId, dto, id);
     const debt = await this.prisma.debt.update({ where: { id }, data: this.debtData(dto) });
     return this.debtView(debt, await this.debtTotals(userId, id));
   }
@@ -603,6 +617,7 @@ export class FinanceService {
   /** Deletes a debt with no money recorded against it. One with entries is closed instead, so its history stays. */
   async removeDebt(userId: string, id: string) {
     await this.ownDebt(userId, id);
+    if (await this.prisma.debt.count({ where: { parentId: id } })) throw new ConflictException('This debt has items. Delete or move them first.');
     if (await this.prisma.transaction.count({ where: { debtId: id } })) {
       throw new ConflictException('Money has moved against this debt, so it is kept. Close it instead.');
     }

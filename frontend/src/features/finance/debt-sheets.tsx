@@ -3,14 +3,17 @@
 import { useState } from "react";
 import { Button, Field, FormMessage, Select, Tabs, TextArea } from "@/components/ui";
 import { Sheet } from "@/components/ui/sheet";
-import { today } from "@/lib/dates";
+import { formatDay, today } from "@/lib/dates";
 import {
   categoryTree,
   emiFor,
+  interestSoFar,
   moneyFormatter,
   parseAmount,
   splitInstalment,
   useAddDebtEntry,
+  useCloseDebt,
+  useDebts,
   useRemoveDebt,
   useSaveDebt,
   type Debt,
@@ -27,16 +30,32 @@ const optionalNumber = (text: string) => {
 };
 
 /** Adds a loan, EMI or money lent, or changes one. */
-export function DebtSheet({ setup, debt, direction: startDirection, onClose }: { setup: FinanceSetup; debt: Debt | null; direction: DebtDirection; onClose: () => void }) {
+export function DebtSheet({
+  setup,
+  debt,
+  direction: startDirection,
+  parentId: startParent = null,
+  onClose,
+}: {
+  setup: FinanceSetup;
+  debt: Debt | null;
+  direction: DebtDirection;
+  /** For a new item of this debt. */
+  parentId?: string | null;
+  onClose: () => void;
+}) {
   const save = useSaveDebt();
+  const { data: debts = [] } = useDebts();
   const remove = useRemoveDebt();
   const format = moneyFormatter(setup.settings);
   const accounts = setup.accounts.filter((a) => !a.archivedOn);
 
-  const [direction, setDirection] = useState<DebtDirection>(debt?.direction ?? startDirection);
+  const startParentDebt = debts.find((d) => d.id === startParent);
+  const [direction, setDirection] = useState<DebtDirection>(debt?.direction ?? startParentDebt?.direction ?? startDirection);
+  const [parentId, setParentId] = useState(debt?.parentId ?? startParent ?? "");
   const [name, setName] = useState(debt?.name ?? "");
-  const [counterparty, setCounterparty] = useState(debt?.counterparty ?? "");
-  const [startDate, setStartDate] = useState(debt?.startDate ?? today());
+  const [counterparty, setCounterparty] = useState(debt?.counterparty ?? startParentDebt?.counterparty ?? "");
+  const [startDate, setStartDate] = useState(debt?.startDate ?? startParentDebt?.startDate ?? today());
   const [opening, setOpening] = useState(debt ? String(debt.openingAmount || "") : "");
   const [original, setOriginal] = useState(debt?.originalAmount ? String(debt.originalAmount) : "");
   const [moveAccount, setMoveAccount] = useState("");
@@ -49,6 +68,10 @@ export function DebtSheet({ setup, debt, direction: startDirection, onClose }: {
   const [error, setError] = useState("");
 
   const owe = direction === "owe";
+  // A debt can be one item of another, such as one piece of jewellery in a pledge, unless it has items of its own.
+  const hasItems = !!debt && debts.some((d) => d.parentId === debt.id);
+  const parents = debts.filter((d) => !d.parentId && !d.closedOn && d.direction === direction && d.id !== debt?.id);
+  const parent = debts.find((d) => d.id === parentId);
   const principalForEmi = (optionalNumber(opening) || 0) + (optionalNumber(moveAmount) || 0) || debt?.principal || 0;
 
   function workOutEmi() {
@@ -73,7 +96,7 @@ export function DebtSheet({ setup, debt, direction: startDirection, onClose }: {
     if (originalAmount !== null && originalAmount < (openingAmount ?? 0)) return setError(`The full amount first ${owe ? "borrowed" : "lent"} cannot be less than what is owed now.`);
     if (moveAmount && startAmount === null) return setError("Enter the amount that moved, or leave it empty.");
     if (startAmount && !moveAccount) return setError("Choose the account the money moved through.");
-    if (!debt && !openingAmount && !startAmount) return setError(owe ? "Enter how much you owe, or the amount paid into an account." : "Enter how much is owed to you, or the amount paid out of an account.");
+    if (!debt && !openingAmount && !startAmount && parentId) return setError("Enter how much this item is for.");
     if (day !== null && (day < 1 || day > 28 || !Number.isInteger(day))) return setError("The due day is a day of the month, 1 to 28.");
     if (startDate > today()) return setError("The start date cannot be in the future.");
     setError("");
@@ -91,6 +114,7 @@ export function DebtSheet({ setup, debt, direction: startDirection, onClose }: {
         tenureMonths: months,
         startDate,
         note: note.trim(),
+        parentId: parentId || null,
         ...(!debt && startAmount ? { startAccountId: moveAccount, startAmount } : {}),
       },
       { onSuccess: onClose, onError: (e) => setError(e.message) },
@@ -99,7 +123,7 @@ export function DebtSheet({ setup, debt, direction: startDirection, onClose }: {
 
   return (
     <Sheet
-      title={debt ? "Change debt" : owe ? "Add a loan or EMI" : "Add money lent"}
+      title={debt ? (debt.parentId ? "Change item" : "Change debt") : parent ? `Add an item to ${parent.name}` : owe ? "Add a loan or EMI" : "Add money lent"}
       onClose={onClose}
       footer={
         <>
@@ -117,7 +141,7 @@ export function DebtSheet({ setup, debt, direction: startDirection, onClose }: {
         </>
       }
     >
-      {!debt && (
+      {!debt && !startParent && (
         <Tabs
           label="Kind of debt"
           options={[
@@ -128,7 +152,23 @@ export function DebtSheet({ setup, debt, direction: startDirection, onClose }: {
           onChange={setDirection}
         />
       )}
-      <Field id="debt-name" label="Name" placeholder={owe ? "For example Bike loan or Credit card" : "For example Lent to Jemimah"} value={name} onChange={(e) => setName(e.target.value)} />
+      {!hasItems && parents.length > 0 && (
+        <Select id="debt-parent" label="Part of another debt (optional)" value={parentId} onChange={(e) => setParentId(e.target.value)}>
+          <option value="">Nothing, it is a debt of its own</option>
+          {parents.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
+          ))}
+        </Select>
+      )}
+      <Field
+        id="debt-name"
+        label="Name"
+        placeholder={parentId ? "For example 2 sovereign chain" : owe ? "For example Bike loan or Credit card" : "For example Lent to Jemimah"}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
       <div className="flex gap-3">
         <Field id="debt-with" label={owe ? "Lender" : "Borrowed by"} placeholder={owe ? "A bank or a person" : "A person"} value={counterparty} onChange={(e) => setCounterparty(e.target.value)} />
         <Field id="debt-start" label="Started on" type="date" max={today()} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
@@ -137,23 +177,38 @@ export function DebtSheet({ setup, debt, direction: startDirection, onClose }: {
       <Field
         id="debt-opening"
         label={`${owe ? "Already owed" : "Already owed to you"} (${setup.settings.currency})`}
-        hint={debt ? undefined : "What is left today, without any money moving through your accounts now."}
+        hint={
+          debt
+            ? undefined
+            : parentId
+              ? "What this item is pledged or borrowed for."
+              : "What is left today, without any money moving through your accounts now. Leave it empty for a debt you add items to."
+        }
         inputMode="decimal"
         value={opening}
         onChange={(e) => setOpening(e.target.value)}
       />
-      <Field
-        id="debt-original"
-        label={`${owe ? "Full loan amount" : "Full amount lent"} (${setup.settings.currency})`}
-        hint={`If it began before you added it here, the amount first ${owe ? "borrowed" : "lent"}, so the bar shows the whole of it.`}
-        inputMode="decimal"
-        placeholder="Optional"
-        value={original}
-        onChange={(e) => setOriginal(e.target.value)}
-      />
+      {!parentId && (
+        <Field
+          id="debt-original"
+          label={`${owe ? "Full loan amount" : "Full amount lent"} (${setup.settings.currency})`}
+          hint={`If it began before you added it here, the amount first ${owe ? "borrowed" : "lent"}, so the bar shows the whole of it.`}
+          inputMode="decimal"
+          placeholder="Optional"
+          value={original}
+          onChange={(e) => setOriginal(e.target.value)}
+        />
+      )}
       {!debt && (
         <div className="flex gap-3">
-          <Field id="debt-move" label={owe ? "Paid into an account now" : "Paid out of an account now"} inputMode="decimal" placeholder="Optional" value={moveAmount} onChange={(e) => setMoveAmount(e.target.value)} />
+          <Field
+            id="debt-move"
+            label={owe ? "Paid into an account now" : "Paid out of an account now"}
+            inputMode="decimal"
+            placeholder="Optional"
+            value={moveAmount}
+            onChange={(e) => setMoveAmount(e.target.value)}
+          />
           <Select id="debt-move-account" label="Account" value={moveAccount} onChange={(e) => setMoveAccount(e.target.value)}>
             <option value="">Choose</option>
             {accounts.map((a) => (
@@ -167,13 +222,15 @@ export function DebtSheet({ setup, debt, direction: startDirection, onClose }: {
 
       <div className="flex gap-3">
         <Field id="debt-rate" label="Interest (% a year)" inputMode="decimal" placeholder="None" value={rate} onChange={(e) => setRate(e.target.value)} />
-        <Field id="debt-tenure" label="Months in all" inputMode="numeric" placeholder="Optional" value={tenure} onChange={(e) => setTenure(e.target.value)} />
+        {!parentId && <Field id="debt-tenure" label="Months in all" inputMode="numeric" placeholder="Optional" value={tenure} onChange={(e) => setTenure(e.target.value)} />}
       </div>
-      <div className="flex items-end gap-3">
-        <Field id="debt-emi" label={`Monthly instalment (${setup.settings.currency})`} inputMode="decimal" placeholder="Optional" value={emi} onChange={(e) => setEmi(e.target.value)} />
-        <Field id="debt-day" label="Due on day" inputMode="numeric" placeholder="1 to 28" value={emiDay} onChange={(e) => setEmiDay(e.target.value)} />
-      </div>
-      {owe && (
+      {!parentId && (
+        <div className="flex items-end gap-3">
+          <Field id="debt-emi" label={`Monthly instalment (${setup.settings.currency})`} inputMode="decimal" placeholder="Optional" value={emi} onChange={(e) => setEmi(e.target.value)} />
+          <Field id="debt-day" label="Due on day" inputMode="numeric" placeholder="1 to 28" value={emiDay} onChange={(e) => setEmiDay(e.target.value)} />
+        </div>
+      )}
+      {owe && !parentId && (
         <Button variant="ghost" className="self-start" onClick={workOutEmi}>
           Work out the instalment{principalForEmi ? ` for ${format(principalForEmi)}` : ""}
         </Button>
@@ -185,8 +242,22 @@ export function DebtSheet({ setup, debt, direction: startDirection, onClose }: {
 }
 
 /** Records a repayment, or more borrowed or lent, against a debt. */
-export function DebtEntrySheet({ setup, debt, type: startType, onClose }: { setup: FinanceSetup; debt: Debt; type: "pay" | "more"; onClose: () => void }) {
+export function DebtEntrySheet({
+  setup,
+  debt,
+  type: startType,
+  closeWhenPaid = false,
+  onClose,
+}: {
+  setup: FinanceSetup;
+  debt: Debt;
+  type: "pay" | "more";
+  /** Close the debt once this repayment clears it, as when a pledged item is taken back. */
+  closeWhenPaid?: boolean;
+  onClose: () => void;
+}) {
   const add = useAddDebtEntry();
+  const close = useCloseDebt();
   const format = moneyFormatter(setup.settings);
   const accounts = setup.accounts.filter((a) => !a.archivedOn);
   const owe = debt.direction === "owe";
@@ -196,11 +267,13 @@ export function DebtEntrySheet({ setup, debt, type: startType, onClose }: { setu
   const guess = setup.categories.find((c) => c.kind === interestKind && !c.archivedOn && /interest|emi/i.test(c.name));
 
   const suggested = owe && debt.emiAmount ? splitInstalment(debt.outstanding, debt.interestRate, debt.emiAmount) : null;
+  // With a rate and no instalment, clearing it takes what is left plus the interest built up so far.
+  const building = interestSoFar(debt, today());
   const [type, setType] = useState<"pay" | "more">(startType);
   const [date, setDate] = useState(today());
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
-  const [amount, setAmount] = useState(startType === "pay" && suggested ? String(suggested.principal) : "");
-  const [interest, setInterest] = useState(startType === "pay" && suggested?.interest ? String(suggested.interest) : "");
+  const [amount, setAmount] = useState(startType === "pay" ? (suggested ? String(suggested.principal) : building ? String(debt.outstanding) : "") : "");
+  const [interest, setInterest] = useState(startType === "pay" ? (suggested?.interest ? String(suggested.interest) : building ? String(Math.round(building.soFar)) : "") : "");
   const [categoryId, setCategoryId] = useState(guess?.id ?? "");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -218,7 +291,13 @@ export function DebtEntrySheet({ setup, debt, type: startType, onClose }: { setu
     setError("");
     add.mutate(
       { debtId: debt.id, type, date, accountId, amount: principal, interest: interestValue || undefined, interestCategoryId: interestValue ? categoryId : undefined, note: note.trim() || undefined },
-      { onSuccess: onClose, onError: (e) => setError(e.message) },
+      {
+        onSuccess: () => {
+          if (closeWhenPaid && type === "pay" && principal >= debt.outstanding - 0.005) close.mutate({ id: debt.id, closed: true }, { onSettled: onClose });
+          else onClose();
+        },
+        onError: (e) => setError(e.message),
+      },
     );
   }
 
@@ -247,7 +326,14 @@ export function DebtEntrySheet({ setup, debt, type: startType, onClose }: { setu
         onChange={setType}
       />
       <p className="text-[13px] text-muted">
-        {format(debt.outstanding)} left. {type === "pay" ? (owe ? "The repayment leaves the account you choose." : "The money comes into the account you choose.") : owe ? "The money comes into the account you choose." : "The money leaves the account you choose."}
+        {format(debt.outstanding)} left.{" "}
+        {type === "pay"
+          ? owe
+            ? "The repayment leaves the account you choose."
+            : "The money comes into the account you choose."
+          : owe
+            ? "The money comes into the account you choose."
+            : "The money leaves the account you choose."}
       </p>
       <div className="flex gap-3">
         <Field id="entry-date" label="Date" type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
@@ -272,7 +358,7 @@ export function DebtEntrySheet({ setup, debt, type: startType, onClose }: { setu
           <Field
             id="entry-interest"
             label={`Interest (${setup.settings.currency})`}
-            hint={`Counted as ${owe ? "spending" : "income"}.${suggested ? ` Suggested from a ${format(debt.emiAmount!)} instalment at ${debt.interestRate ?? 0}% a year; check it against your statement.` : ""}`}
+            hint={`Counted as ${owe ? "spending" : "income"}.${suggested ? ` Suggested from a ${format(debt.emiAmount!)} instalment at ${debt.interestRate ?? 0}% a year; check it against your statement.` : building ? ` About ${format(building.soFar)} at ${debt.interestRate}% a year since ${formatDay(debt.startDate, { day: "numeric", month: "short", year: "numeric" })}; use what the lender asks for.` : ""}`}
             inputMode="decimal"
             placeholder="None"
             value={interest}

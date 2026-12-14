@@ -674,11 +674,16 @@ model Debt {
   startDate     DateTime  @db.Date
   note          String    @default("")
   closedOn      DateTime? @db.Date
+  /// The debt this is one item of, such as one piece of jewellery in a pledge. Its own amount and interest count on their own.
+  parentId      String?
   createdAt     DateTime  @default(now())
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent       Debt?         @relation("DebtItems", fields: [parentId], references: [id], onDelete: Restrict)
+  items        Debt[]        @relation("DebtItems")
   transactions Transaction[]
   bills        Bill[]
 
   @@index([userId])
+  @@index([parentId])
 }

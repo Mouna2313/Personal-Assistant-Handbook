@@ -27,16 +27,70 @@ import { TransactionSheet } from "@/features/finance/transaction-sheet";
 import { diffDays, formatDay, relativeDay, today } from "@/lib/dates";
 
 type View = "owe" | "owed" | "closed";
-type SheetState = { kind: "debt"; debt: Debt | null } | { kind: "entry"; debt: Debt; type: "pay" | "more" } | { kind: "transaction"; transaction: Transaction } | null;
+type SheetState =
+  | { kind: "debt"; debt: Debt | null; parentId?: string }
+  | { kind: "entry"; debt: Debt; type: "pay" | "more"; closeWhenPaid?: boolean }
+  | { kind: "transaction"; transaction: Transaction }
+  | null;
 
-function DebtCard({ debt, setup, format, onSheet }: { debt: Debt; setup: FinanceSetup; format: (n: number) => string; onSheet: (s: SheetState) => void }) {
+const longDay = (day: string) => formatDay(day, { day: "numeric", month: "short", year: "numeric" });
+
+/** One item of a debt, such as one piece of jewellery in a pledge, with its own amount and interest. */
+function ItemRow({ item, format, onSheet }: { item: Debt; format: (n: number) => string; onSheet: (s: SheetState) => void }) {
+  const close = useCloseDebt();
+  const building = interestSoFar(item, today());
+  return (
+    <li className="flex flex-col gap-1.5 border-t border-line py-2.5 first:border-t-0">
+      <div className="flex items-baseline justify-between gap-2 text-[14px]">
+        <span className="font-semibold">{item.name}</span>
+        <b className="tabular-nums">{format(item.closedOn ? item.principal : item.outstanding)}</b>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted">
+        <span>
+          {item.closedOn
+            ? `Got back on ${longDay(item.closedOn)}${item.interestPaid ? `, with ${format(item.interestPaid)} interest` : ""}`
+            : [item.interestRate ? `${item.interestRate}% a year` : "no interest", building && `${format(building.soFar)} interest so far`, item.repaid > 0 && `${format(item.repaid)} repaid`].filter(Boolean).join(" · ")}
+        </span>
+        <span className="flex gap-3 font-semibold text-accent">
+          {item.closedOn ? (
+            <button type="button" className="cursor-pointer" onClick={() => close.mutate({ id: item.id, closed: false })}>
+              Reopen
+            </button>
+          ) : (
+            <button type="button" className="cursor-pointer" onClick={() => onSheet({ kind: "entry", debt: item, type: "pay", closeWhenPaid: true })}>
+              {item.direction === "owe" ? "Got it back" : "Repaid"}
+            </button>
+          )}
+          <button type="button" className="cursor-pointer" onClick={() => onSheet({ kind: "debt", debt: item })}>
+            Change
+          </button>
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function DebtCard({ debt, items, setup, format, onSheet }: { debt: Debt; items: Debt[]; setup: FinanceSetup; format: (n: number) => string; onSheet: (s: SheetState) => void }) {
   const [open, setOpen] = useState(false);
   const { data: entries = [] } = useDebtEntries(open ? debt.id : null);
   const close = useCloseDebt();
   const owe = debt.direction === "owe";
+  // A debt with items counts its own amount and every item's together.
+  const openItems = items.filter((i) => !i.closedOn);
+  const doneItems = items.filter((i) => i.closedOn);
+  const group = items.length > 0;
+  const outstanding = sum([debt.outstanding, ...openItems.map((i) => i.outstanding)]);
+  const principal = sum([debt.principal, ...items.map((i) => i.principal)]);
+  const repaidAll = sum([debt.repaid, debt.repaidBefore, ...items.map((i) => i.repaid + i.repaidBefore)]);
+  const interestPaid = sum([debt.interestPaid, ...items.map((i) => i.interestPaid)]);
+  const ownBuilding = interestSoFar(debt, today());
+  const itemBuilding = openItems.map((i) => interestSoFar(i, today())).filter((b) => b !== null);
+  const parts = ownBuilding ? [ownBuilding, ...itemBuilding] : itemBuilding;
+  const building = parts.length
+    ? { soFar: sum(parts.map((b) => b.soFar)), perMonth: sum(parts.map((b) => b.perMonth)), clearToday: sum([outstanding, ...parts.map((b) => b.soFar)]) }
+    : null;
   const due = debt.emiDay && !debt.closedOn && debt.outstanding > 0 ? nextDue(debt.emiDay, today()) : null;
   const left = debt.emiAmount ? instalmentsLeft(debt.outstanding, debt.interestRate, debt.emiAmount) : null;
-  const building = interestSoFar(debt, today());
   const plan = owe && debt.emiAmount && !debt.closedOn ? payoffPlan(debt.outstanding, debt.interestRate, debt.emiAmount, firstDueFor(debt, today())) : null;
   const live = entries.filter((t) => !t.deletedAt);
 
@@ -44,17 +98,23 @@ function DebtCard({ debt, setup, format, onSheet }: { debt: Debt; setup: Finance
     <Card title={debt.name} icon={owe ? "bank" : "smile"} aside={<button type="button" className="cursor-pointer font-semibold text-accent" onClick={() => onSheet({ kind: "debt", debt })}>Change</button>}>
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-[13px] text-muted">
-          {[debt.counterparty, debt.interestRate ? `${debt.interestRate}% a year` : "no interest", `since ${formatDay(debt.startDate, { day: "numeric", month: "short", year: "numeric" })}`].filter(Boolean).join(" · ")}
+          {[
+            debt.counterparty,
+            group ? `${openItems.length} ${openItems.length === 1 ? "item" : "items"}${doneItems.length ? `, ${doneItems.length} back` : ""}` : debt.interestRate ? `${debt.interestRate}% a year` : "no interest",
+            `since ${longDay(debt.startDate)}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
       </div>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="font-display text-[26px] font-bold tabular-nums">{format(debt.outstanding)}</span>
-        <span className="text-[13px] text-muted">left of {format(debt.principal)}</span>
+        <span className="font-display text-[26px] font-bold tabular-nums">{format(outstanding)}</span>
+        <span className="text-[13px] text-muted">left of {format(principal)}</span>
       </div>
-      <Bar value={debt.repaid + debt.repaidBefore} max={debt.principal} />
+      <Bar value={repaidAll} max={principal} />
       <p className="text-[13px] text-muted">
-        {format(debt.repaid + debt.repaidBefore)} repaid{debt.repaidBefore ? ` in all, ${format(debt.repaid)} of it recorded here` : ""}
-        {debt.interestPaid ? `, plus ${format(debt.interestPaid)} interest` : ""}.
+        {format(repaidAll)} repaid{debt.repaidBefore ? ` in all, ${format(debt.repaid)} of it recorded here` : ""}
+        {interestPaid ? `, plus ${format(interestPaid)} interest` : ""}.
         {debt.emiAmount && ` Instalment ${format(debt.emiAmount)}${due ? `, next due ${relativeDay(due).toLowerCase() === "today" ? "today" : formatDay(due, { day: "numeric", month: "short" })} (in ${diffDays(today(), due)} days)` : ""}.`}
         {left !== null && left > 0 && ` About ${plan?.count || left} instalments left.`}
         {left === null && debt.emiAmount && " The instalment does not cover the interest, so it would never be paid off."}
@@ -92,6 +152,14 @@ function DebtCard({ debt, setup, format, onSheet }: { debt: Debt; setup: Finance
         </div>
       )}
 
+      {group && (
+        <ul className="flex flex-col rounded-xl border border-line px-3">
+          {[...openItems, ...doneItems].map((i) => (
+            <ItemRow key={i.id} item={i} format={format} onSheet={onSheet} />
+          ))}
+        </ul>
+      )}
+
       {debt.closedOn ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[13px] text-muted">Closed on {formatDay(debt.closedOn, { day: "numeric", month: "short", year: "numeric" })}.</span>
@@ -101,11 +169,21 @@ function DebtCard({ debt, setup, format, onSheet }: { debt: Debt; setup: Finance
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" onClick={() => onSheet({ kind: "entry", debt, type: "pay" })}>
-            {owe ? "Record a repayment" : "Record money repaid"}
-          </Button>
-          <Button onClick={() => onSheet({ kind: "entry", debt, type: "more" })}>{owe ? "Borrowed more" : "Lent more"}</Button>
-          {debt.outstanding <= 0 && (
+          {(!group || debt.principal > 0) && (
+            <>
+              <Button variant="primary" onClick={() => onSheet({ kind: "entry", debt, type: "pay" })}>
+                {owe ? "Record a repayment" : "Record money repaid"}
+              </Button>
+              <Button onClick={() => onSheet({ kind: "entry", debt, type: "more" })}>{owe ? "Borrowed more" : "Lent more"}</Button>
+            </>
+          )}
+          {(group || !debt.emiAmount) && (
+            <Button variant={group && debt.principal <= 0 ? "primary" : "ghost"} onClick={() => onSheet({ kind: "debt", debt: null, parentId: debt.id })}>
+              <Icon name="plus" className="size-[18px]" />
+              Add an item
+            </Button>
+          )}
+          {outstanding <= 0 && (
             <Button variant="ghost" onClick={() => close.mutate({ id: debt.id, closed: true })}>
               Close it
             </Button>
@@ -152,7 +230,8 @@ export default function DebtsPage() {
   // Everything owed now, plus the interest built up and still to come on loans paid by instalment.
   const allTotal = sum([owe, builtUp, allInterest]);
   const lastEnd = plans.map((p) => p.last ?? "").sort().at(-1);
-  const list = debts.filter((d) => (view === "closed" ? !!d.closedOn : !d.closedOn && d.direction === view));
+  // Items show inside the debt they belong to.
+  const list = debts.filter((d) => !d.parentId && (view === "closed" ? !!d.closedOn : !d.closedOn && d.direction === view));
 
   return (
     <>
@@ -193,7 +272,7 @@ export default function DebtsPage() {
           <Empty>{view === "owe" ? "No loans, EMIs or money borrowed." : view === "owed" ? "No money lent." : "No closed debts yet."}</Empty>
         </Card>
       ) : (
-        list.map((d) => <DebtCard key={d.id} debt={d} setup={setup} format={format} onSheet={setSheet} />)
+        list.map((d) => <DebtCard key={d.id} debt={d} items={debts.filter((i) => i.parentId === d.id)} setup={setup} format={format} onSheet={setSheet} />)
       )}
 
       {view !== "closed" && (
@@ -203,8 +282,8 @@ export default function DebtsPage() {
         </Button>
       )}
 
-      {sheet?.kind === "debt" && <DebtSheet setup={setup} debt={sheet.debt} direction={view === "owed" ? "owed" : "owe"} onClose={() => setSheet(null)} />}
-      {sheet?.kind === "entry" && <DebtEntrySheet setup={setup} debt={sheet.debt} type={sheet.type} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "debt" && <DebtSheet setup={setup} debt={sheet.debt} direction={view === "owed" ? "owed" : "owe"} parentId={sheet.parentId} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "entry" && <DebtEntrySheet setup={setup} debt={sheet.debt} type={sheet.type} closeWhenPaid={sheet.closeWhenPaid} onClose={() => setSheet(null)} />}
       {sheet?.kind === "transaction" && <TransactionSheet setup={setup} transaction={sheet.transaction} payees={[]} onClose={() => setSheet(null)} />}
     </>
   );

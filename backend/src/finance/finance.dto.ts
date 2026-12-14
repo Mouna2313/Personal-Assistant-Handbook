@@ -217,6 +217,10 @@ export class SaveDebtDto {
   @IsOptional() @IsString() @MaxLength(1000)
   note?: string;
 
+  /** The debt this is one item of, such as one piece of jewellery in a pledge. */
+  @IsOptional() @Nullable() @IsString()
+  parentId?: string | null;
+
   /** Only when adding: money that moved through an account at the start, such as a loan paid into the bank. */
   @IsOptional() @IsString()
   startAccountId?: string;
