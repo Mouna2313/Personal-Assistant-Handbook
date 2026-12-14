@@ -439,6 +439,40 @@ export function instalmentsLeft(outstanding: number, ratePercent: number | null,
   return Math.ceil(-Math.log(1 - (r * outstanding) / instalment) / Math.log(1 + r));
 }
 
+/**
+ * How a loan plays out from here if the instalment stays the same: how many are left, the interest still to come,
+ * everything still to pay, and roughly when the last one falls. Null when the instalment never covers the interest.
+ */
+export function payoffPlan(outstanding: number, ratePercent: number | null, instalment: number, firstDue: string) {
+  if (outstanding <= 0) return { count: 0, interest: 0, total: 0, last: null as string | null };
+  const r = (ratePercent ?? 0) / 12 / 100;
+  if (instalment <= outstanding * r) return null;
+  let left = outstanding;
+  let interest = 0;
+  let count = 0;
+  let lastPayment = 0;
+  while (left > 0.005 && count < 1200) {
+    const due = Math.round(left * r * 100) / 100;
+    interest += due;
+    lastPayment = Math.min(instalment, left + due);
+    left = Math.round((left + due - lastPayment) * 100) / 100;
+    count += 1;
+  }
+  // A last payment of a few rupees is rounding against the lender's own figures: it goes with the one before.
+  if (count > 1 && lastPayment < instalment * 0.05) count -= 1;
+  const last = fromDay(firstDue);
+  last.setMonth(last.getMonth() + count - 1);
+  return { count, interest: Math.round(interest * 100) / 100, total: Math.round((outstanding + interest) * 100) / 100, last: toDay(last) };
+}
+
+/** When the next instalment falls: by its due day, or else a month after the last payment. */
+export function firstDueFor(debt: Debt, from: string) {
+  if (debt.emiDay) return nextDue(debt.emiDay, from);
+  const d = fromDay(debt.lastEntry ?? from);
+  d.setMonth(d.getMonth() + 1);
+  return toDay(d) < from ? from : toDay(d);
+}
+
 /** The next date an instalment falls due, on or after `from`. */
 export function nextDue(emiDay: number, from: string) {
   const d = fromDay(from);

@@ -6,9 +6,11 @@ import { Icon } from "@/components/icons";
 import { Bar, Button, Card, Empty, Stat, Tabs } from "@/components/ui";
 import {
   debtTotals,
+  firstDueFor,
   instalmentsLeft,
   moneyFormatter,
   nextDue,
+  payoffPlan,
   sum,
   useCloseDebt,
   useDebtEntries,
@@ -33,6 +35,7 @@ function DebtCard({ debt, setup, format, onSheet }: { debt: Debt; setup: Finance
   const owe = debt.direction === "owe";
   const due = debt.emiDay && !debt.closedOn && debt.outstanding > 0 ? nextDue(debt.emiDay, today()) : null;
   const left = debt.emiAmount ? instalmentsLeft(debt.outstanding, debt.interestRate, debt.emiAmount) : null;
+  const plan = owe && debt.emiAmount && !debt.closedOn ? payoffPlan(debt.outstanding, debt.interestRate, debt.emiAmount, firstDueFor(debt, today())) : null;
   const live = entries.filter((t) => !t.deletedAt);
 
   return (
@@ -54,6 +57,22 @@ function DebtCard({ debt, setup, format, onSheet }: { debt: Debt; setup: Finance
         {left !== null && left > 0 && ` About ${left} instalments left.`}
         {left === null && debt.emiAmount && " The instalment does not cover the interest, so it would never be paid off."}
       </p>
+      {plan && plan.last && (
+        <div className="grid grid-cols-3 gap-2 rounded-xl border border-line bg-bg p-3 text-[13px]">
+          <div>
+            <div className="text-muted">Still to pay</div>
+            <div className="font-semibold tabular-nums">{format(plan.total)}</div>
+          </div>
+          <div>
+            <div className="text-muted">Interest in it</div>
+            <div className="font-semibold tabular-nums">{format(plan.interest)}</div>
+          </div>
+          <div>
+            <div className="text-muted">Ends</div>
+            <div className="font-semibold">{formatDay(plan.last, { month: "short", year: "numeric" })}</div>
+          </div>
+        </div>
+      )}
 
       {debt.closedOn ? (
         <div className="flex flex-wrap items-center gap-2">
@@ -105,6 +124,13 @@ export default function DebtsPage() {
 
   const { owe, owed } = debtTotals(debts);
   const monthlyEmi = sum(debts.filter((d) => d.direction === "owe" && !d.closedOn && d.outstanding > 0).map((d) => d.emiAmount ?? 0));
+  const plans = debts
+    .filter((d) => d.direction === "owe" && !d.closedOn && d.emiAmount)
+    .map((d) => payoffPlan(d.outstanding, d.interestRate, d.emiAmount ?? 0, firstDueFor(d, today())))
+    .filter((p) => p !== null);
+  const allTotal = sum(plans.map((p) => p.total));
+  const allInterest = sum(plans.map((p) => p.interest));
+  const lastEnd = plans.map((p) => p.last ?? "").sort().at(-1);
   const list = debts.filter((d) => (view === "closed" ? !!d.closedOn : !d.closedOn && d.direction === view));
 
   return (
@@ -119,6 +145,12 @@ export default function DebtsPage() {
         <Stat value={format(owed)} label="Owed to you" />
         <Stat value={format(monthlyEmi)} label="Instalments a month" />
       </div>
+      {allTotal > 0 && lastEnd && (
+        <p className="text-center text-[14px]">
+          With interest, about <b className="tabular-nums">{format(allTotal)}</b> is still to pay on your loans, {format(allInterest)} of it interest. The last one ends in{" "}
+          <b>{formatDay(lastEnd, { month: "long", year: "numeric" })}</b>.
+        </p>
+      )}
       <p className="text-center text-[13px] text-muted">Debts are kept apart from your accounts, so they never count as money available to spend. Only the interest counts as spending.</p>
 
       <Tabs
