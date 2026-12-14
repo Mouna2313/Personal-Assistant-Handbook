@@ -78,15 +78,15 @@ export function TransactionList({
 }
 
 /** Prev and next arrows around a month's name. */
-export function PeriodNav({ label, onPrev, onNext, nextDisabled }: { label: string; onPrev: () => void; onNext: () => void; nextDisabled: boolean }) {
+export function PeriodNav({ label, onPrev, onNext, nextDisabled, unit = "month" }: { label: string; onPrev: () => void; onNext: () => void; nextDisabled: boolean; unit?: "month" | "year" }) {
   const btn = "inline-flex size-11 flex-none cursor-pointer items-center justify-center rounded-xl border border-line bg-surface disabled:cursor-default disabled:opacity-40";
   return (
     <div className="flex items-center gap-3">
-      <button type="button" className={btn} onClick={onPrev} aria-label="Earlier month">
+      <button type="button" className={btn} onClick={onPrev} aria-label={`Earlier ${unit}`}>
         <Icon name="left" />
       </button>
       <b className="flex-1 text-center">{label}</b>
-      <button type="button" className={btn} onClick={onNext} disabled={nextDisabled} aria-label="Later month">
+      <button type="button" className={btn} onClick={onNext} disabled={nextDisabled} aria-label={`Later ${unit}`}>
         <Icon name="right" />
       </button>
     </div>

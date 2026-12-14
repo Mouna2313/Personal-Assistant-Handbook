@@ -8,8 +8,6 @@ import {
   categoryTree,
   KINDS,
   moneyFormatter,
-  periodOf,
-  shiftPeriod,
   sum,
   useDeletedTransactions,
   useFinance,
@@ -18,23 +16,22 @@ import {
   type Transaction,
   type TransactionKind,
 } from "@/features/finance/api";
-import { PeriodNav, TransactionList } from "@/features/finance/transaction-list";
+import { exportHref, RangePicker, RangeSummary, useDateRange } from "@/features/finance/range-picker";
+import { TransactionList } from "@/features/finance/transaction-list";
 import { TransactionSheet } from "@/features/finance/transaction-sheet";
-import { formatDay, today } from "@/lib/dates";
-
-type Range = { from: string; to: string; label: string } | null;
+import { formatDay } from "@/lib/dates";
 
 export default function TransactionsPage() {
   const { data: setup } = useFinance();
   const startDay = setup?.settings.monthStartDay ?? 1;
 
-  const [range, setRange] = useState<Range>(null);
+  const dates = useDateRange(startDay);
+  const { apply } = dates;
   const [kind, setKind] = useState<TransactionKind | null>(null);
   const [accountId, setAccountId] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
-  const [allTime, setAllTime] = useState(false);
   const [sheet, setSheet] = useState<Transaction | "new" | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
 
@@ -43,7 +40,9 @@ export default function TransactionsPage() {
     const p = new URLSearchParams(window.location.search);
     if (p.get("account")) setAccountId(p.get("account")!);
     if (p.get("category")) setCategoryId(p.get("category")!);
-    if (p.get("from") && p.get("to")) setRange({ from: p.get("from")!, to: p.get("to")!, label: "" });
+    if (p.get("from") && p.get("to")) apply(p.get("from")!, p.get("to")!);
+    // Only once, when the screen opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // The search runs a moment after typing stops, not on every key.
@@ -52,11 +51,12 @@ export default function TransactionsPage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const period = range ?? periodOf(today(), startDay);
-  const label = range?.label || periodOf(period.from, startDay).label;
+  const period = dates.range;
+  const label = period.label;
+  const filters = { kind: kind ?? undefined, accountId: accountId || undefined, categoryId: categoryId || undefined, q: q || undefined };
   const { data: items = [], isPending } = useTransactions({
-    from: allTime ? undefined : period.from,
-    to: allTime ? undefined : period.to,
+    from: period.mode === "all" ? undefined : period.from,
+    to: period.mode === "all" ? undefined : period.to,
     kind: kind ?? undefined,
     accountId: accountId || undefined,
     categoryId: categoryId || undefined,
@@ -72,7 +72,7 @@ export default function TransactionsPage() {
 
   const spent = sum(items.filter((t) => t.kind === "expense").map((t) => t.amount));
   const received = sum(items.filter((t) => t.kind === "income").map((t) => t.amount));
-  const filtered = !!(kind || accountId || categoryId || q);
+  const filtered = !!(filters.kind || filters.accountId || filters.categoryId || filters.q);
   const clear = () => {
     setKind(null);
     setAccountId("");
@@ -94,16 +94,7 @@ export default function TransactionsPage() {
         Add a transaction
       </Button>
 
-      {allTime ? (
-        <Button onClick={() => setAllTime(false)}>Back to one month</Button>
-      ) : (
-        <PeriodNav
-          label={label}
-          onPrev={() => setRange({ ...shiftPeriod(period, -1, startDay) })}
-          onNext={() => setRange({ ...shiftPeriod(period, 1, startDay) })}
-          nextDisabled={period.to >= today()}
-        />
-      )}
+      <RangePicker state={dates} />
 
       <Card title="Find" icon="search">
         <Field id="tx-search" label="Search" placeholder="Who, a note or a tag" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -135,9 +126,9 @@ export default function TransactionsPage() {
           </Select>
         </div>
         <div className="flex flex-wrap gap-2">
-          {!allTime && (
-            <Button variant="ghost" onClick={() => setAllTime(true)}>
-              Search all months
+          {period.mode !== "all" && (
+            <Button variant="ghost" onClick={() => dates.setMode("all")}>
+              Search all time
             </Button>
           )}
           {filtered && (
@@ -153,9 +144,14 @@ export default function TransactionsPage() {
         <Stat value={format(spent)} label="Spent" />
         <Stat value={format(received)} label="Received" />
       </div>
+      {!filtered && <RangeSummary range={period} summary={{ income: received, expense: spent, byDay: items }} startDay={startDay} format={format} />}
+      <a href={exportHref(period, filters)} download className="flex items-center justify-center gap-2 text-[14px] font-semibold text-accent">
+        <Icon name="down" className="size-[18px]" />
+        Download {filtered ? "these transactions" : period.mode === "all" ? "everything" : period.label} to Excel
+      </a>
 
-      <Card title={allTime ? "All months" : label} icon="swap">
-        {isPending ? <Empty>Loading…</Empty> : <TransactionList items={items} setup={setup} format={format} onOpen={setSheet} empty={filtered ? "Nothing matches these filters." : "No transactions in this month yet."} />}
+      <Card title={label} icon="swap">
+        {isPending ? <Empty>Loading…</Empty> : <TransactionList items={items} setup={setup} format={format} onOpen={setSheet} empty={filtered ? "Nothing matches these filters." : period.mode === "month" ? "No transactions in this month yet." : "No transactions in these dates."} />}
       </Card>
 
       {deleted.length > 0 && (

@@ -190,7 +190,7 @@ Every API route reads the signed-in user from the session cookie and only touche
 | `GET /api/finance/summary?from&to` | Income and spending by category and by day |
 | `/api/finance/debts` | Loans, EMIs and money lent: list, add, change, delete (only with nothing recorded), `PUT /:id/closed` |
 | `GET, POST /api/finance/debts/:id/entries` | Money moved against a debt: a repayment (principal plus interest) or more borrowed or lent |
-| `GET /api/finance/export?from&to` | An Excel workbook: transactions, months, categories, accounts and debts |
+| `GET /api/finance/export?from&to&kind&accountId&categoryId&tag&q` | An Excel workbook for those dates and filters: summary, transactions, months, categories, accounts and debts |
 | `GET /api/docs/:collection` | Original app: list a collection's records |
 | `PUT /api/docs/:collection/:id` | Create or replace a record |
 | `DELETE /api/docs/:collection/:id` | Delete a record |
@@ -220,6 +220,12 @@ Only the kinds of transaction are fixed: spent, received, transfer and debt. A t
 - What is left = the amount at the start + more borrowed or lent − repaid. The screen shows the next due date and about how many instalments are left.
 - Debt transactions appear in the transaction lists. They are deleted and restored like any other, but changed only from Debts. A debt with money recorded against it is closed rather than deleted.
 - The overview shows "You owe" and "Owed to you" next to available money, and what is left after both.
+
+### Dates, summaries and downloads
+
+The overview, Transactions and Charts screens each pick their dates: **Month**, **Year**, **All time** or chosen **Dates**. Months and years follow the month start setting, so with salary day the year 2026 is the months named January to December 2026. For more than a month, a line gives the average spent and received a month (counted from the first month with anything in it) and the share of income kept.
+
+Each screen downloads what it shows. On Transactions the download also keeps the search and the kind, account and category filters. The workbook starts with a Summary sheet (dates, filters, totals, averages, the biggest category, and today's available money and debts), and its Months and By category sheets are worked out from the same filtered transactions.
 
 ### Charts and Excel
 

@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Icon } from "@/components/icons";
-import { Button, Card, Empty, Field, FormMessage, Tabs } from "@/components/ui";
+import { Card, Empty, Stat, Tabs } from "@/components/ui";
 import { axisFormatter, DataTable, Legend, MonthColumns, RunningTotal } from "@/features/finance/charts";
-import { moneyFormatter, periodOf, shiftPeriod, sum, totalsByTop, useFinance, useSummary, type Period } from "@/features/finance/api";
-import { PeriodNav } from "@/features/finance/transaction-list";
+import { moneyFormatter, shiftPeriod, sum, totalsByTop, useFinance, useSummary, type Period } from "@/features/finance/api";
+import { exportHref, monthsBetween, RangePicker, RangeSummary, useDateRange } from "@/features/finance/range-picker";
 import { addDays, diffDays, formatDay, today } from "@/lib/dates";
 
 type Span = "6" | "12";
@@ -28,24 +28,27 @@ function ChartCard({ title, aside, chart, table, legend }: { title: string; asid
 export default function MoneyChartsPage() {
   const { data: setup } = useFinance();
   const startDay = setup?.settings.monthStartDay ?? 1;
+  const dates = useDateRange(startDay);
+  const range = dates.range;
+  const isMonth = range.mode === "month";
   const [span, setSpan] = useState<Span>("6");
-  const [anchor, setAnchor] = useState(today());
-  const month = periodOf(anchor, startDay);
-  const current = periodOf(today(), startDay);
 
-  // The months in the trend, oldest first, ending with this month.
-  const trend = useMemo(() => {
-    const list: Period[] = [current];
-    for (let i = 1; i < Number(span); i++) list.unshift(shiftPeriod(list[0], -1, startDay));
-    return list;
-  }, [current.from, span, startDay]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { data: summary } = useSummary(range.from, range.to);
 
-  const { data: trendSummary } = useSummary(trend[0].from, current.to);
-  const { data: monthSummary } = useSummary(month.from, month.to);
-
-  const [exportFrom, setExportFrom] = useState(current.from);
-  const [exportTo, setExportTo] = useState(today());
-  const exportBad = !exportFrom || !exportTo || exportTo < exportFrom;
+  // The months in the "Received and spent" chart. For one month: it and the months before it.
+  // Otherwise: every month in the dates (for all time, from the first month with anything in it).
+  const firstActivity = useMemo(() => (summary?.byDay ?? []).reduce((min, r) => (r.date < min ? r.date : min), range.to), [summary, range.to]);
+  const trend = useMemo<Period[]>(() => {
+    if (isMonth) {
+      let p = monthsBetween(range.from, range.from, startDay)[0];
+      const list = [p];
+      for (let i = 1; i < Number(span); i++) list.unshift((p = shiftPeriod(p, -1, startDay)));
+      return list;
+    }
+    const last = range.to < today() ? range.to : today();
+    return monthsBetween(range.mode === "all" ? firstActivity : range.from, last, startDay, 600).slice(-36);
+  }, [isMonth, range.from, range.to, range.mode, span, startDay, firstActivity]);
+  const { data: trendSummary } = useSummary(trend[0]?.from ?? range.from, trend.at(-1)?.to ?? range.to);
 
   const format = useMemo(() => moneyFormatter(setup?.settings), [setup?.settings]);
   const axis = useMemo(() => axisFormatter(setup?.settings.locale ?? "en-IN"), [setup?.settings.locale]);
@@ -55,22 +58,29 @@ export default function MoneyChartsPage() {
   const months = trend.map((p) => {
     const rows = (trendSummary?.byDay ?? []).filter((r) => r.date >= p.from && r.date <= p.to);
     return {
-      label: p.short,
+      label: trend.length > 12 ? `${p.short} ${p.to.slice(2, 4)}` : p.short,
       long: p.label,
       income: sum(rows.filter((r) => r.kind === "income").map((r) => r.total)),
       expense: sum(rows.filter((r) => r.kind === "expense").map((r) => r.total)),
     };
   });
 
-  const lastDay = month.to < today() ? month.to : today();
-  const days = Array.from({ length: Math.max(0, diffDays(month.from, lastDay) + 1) }, (_, i) => addDays(month.from, i)).map((date) => ({
+  // Spending added up day by day across the dates (for all time, from the first day with anything in it).
+  const start = range.mode === "all" ? firstActivity : range.from;
+  const lastDay = range.to < today() ? range.to : today();
+  const byDate = new Map<string, number>();
+  for (const r of summary?.byDay ?? []) if (r.kind === "expense") byDate.set(r.date, sum([byDate.get(r.date) ?? 0, r.total]));
+  const days = Array.from({ length: Math.max(0, diffDays(start, lastDay) + 1) }, (_, i) => addDays(start, i)).map((date) => ({
     date,
-    label: formatDay(date, { day: "numeric", month: "short" }),
-    total: sum((monthSummary?.byDay ?? []).filter((r) => r.kind === "expense" && r.date === date).map((r) => r.total)),
+    label: formatDay(date, isMonth ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "2-digit" }),
+    total: byDate.get(date) ?? 0,
   }));
-  const overall = setup.budgets.find((b) => b.categoryId === null)?.amount ?? null;
-  const spending = totalsByTop(monthSummary, setup.categories, "expense");
-  const spent = monthSummary?.expense ?? 0;
+  const overall = isMonth ? (setup.budgets.find((b) => b.categoryId === null)?.amount ?? null) : null;
+  const spending = totalsByTop(summary, setup.categories, "expense");
+  const income = totalsByTop(summary, setup.categories, "income");
+  const spent = summary?.expense ?? 0;
+  const received = summary?.income ?? 0;
+  const saved = sum([received, -spent]);
 
   return (
     <>
@@ -79,26 +89,38 @@ export default function MoneyChartsPage() {
         Money
       </Link>
 
-      <Tabs
-        label="How many months"
-        options={[
-          { value: "6", label: "Last 6 months" },
-          { value: "12", label: "Last 12 months" },
-        ]}
-        value={span}
-        onChange={setSpan}
-      />
+      <RangePicker state={dates} />
+
+      <div className="grid grid-cols-3 gap-2.5">
+        <Stat value={format(received)} label="Received" />
+        <Stat value={format(spent)} label="Spent" />
+        <Stat value={`${saved < 0 ? "−" : ""}${format(Math.abs(saved))}`} label={saved < 0 ? "Overspent" : "Saved"} accent />
+      </div>
+      <RangeSummary range={range} summary={summary} startDay={startDay} format={format} />
 
       <ChartCard
         title="Received and spent"
-        aside={`Since ${formatDay(trend[0].from, { day: "numeric", month: "short", year: "numeric" })}`}
+        aside={isMonth ? `${span} months to ${trend.at(-1)?.short}` : `${trend.length} ${trend.length === 1 ? "month" : "months"}`}
         legend={
-          <Legend
-            items={[
-              { color: "var(--series-in)", label: "Received" },
-              { color: "var(--series-out)", label: "Spent" },
-            ]}
-          />
+          <>
+            {isMonth && (
+              <Tabs
+                label="How many months"
+                options={[
+                  { value: "6", label: "6 months" },
+                  { value: "12", label: "12 months" },
+                ]}
+                value={span}
+                onChange={setSpan}
+              />
+            )}
+            <Legend
+              items={[
+                { color: "var(--series-in)", label: "Received" },
+                { color: "var(--series-out)", label: "Spent" },
+              ]}
+            />
+          </>
         }
         chart={months.every((m) => !m.income && !m.expense) ? <Empty>Nothing recorded in these months yet.</Empty> : <MonthColumns months={months} format={format} axis={axis} />}
         table={
@@ -109,12 +131,10 @@ export default function MoneyChartsPage() {
         }
       />
 
-      <PeriodNav label={month.label} onPrev={() => setAnchor(shiftPeriod(month, -1, startDay).from)} onNext={() => setAnchor(shiftPeriod(month, 1, startDay).from)} nextDisabled={month.to >= today()} />
-
       <ChartCard
-        title="Spending through the month"
-        aside={overall ? `Budget ${format(overall)}` : "Added up day by day"}
-        chart={spent ? <RunningTotal days={days} budget={overall} format={format} axis={axis} /> : <Empty>Nothing spent in this month yet.</Empty>}
+        title={isMonth ? "Spending through the month" : "Spending added up"}
+        aside={overall ? `Budget ${format(overall)}` : "Day by day"}
+        chart={spent ? <RunningTotal days={days} budget={overall} format={format} axis={axis} /> : <Empty>Nothing spent in these dates yet.</Empty>}
         table={
           <DataTable
             head={["Day", "Spent", "So far"]}
@@ -131,7 +151,7 @@ export default function MoneyChartsPage() {
         aside={spent ? `${format(spent)} in all` : undefined}
         chart={
           spending.length === 0 ? (
-            <Empty>Nothing spent in this month yet.</Empty>
+            <Empty>Nothing spent in these dates yet.</Empty>
           ) : (
             <ul className="flex flex-col gap-2.5">
               {spending.map(({ category, total }) => (
@@ -151,41 +171,20 @@ export default function MoneyChartsPage() {
         table={<DataTable head={["Category", "Spent", "Share"]} rows={spending.map(({ category, total }) => [category?.name ?? "Not sorted", format(total), `${Math.round((total / spent) * 100)}%`])} />}
       />
 
+      {income.length > 0 && (
+        <Card title="Where it came from" icon="chart" aside={`${format(received)} in all`}>
+          <DataTable head={["Category", "Received", "Share"]} rows={income.map(({ category, total }) => [category?.name ?? "Not sorted", format(total), `${Math.round((total / received) * 100)}%`])} />
+        </Card>
+      )}
+
       <Card title="Download to Excel" icon="down">
-        <p className="text-[13px] text-muted">One workbook with every transaction, a month-by-month summary, totals by category, your accounts and your debts.</p>
-        <div className="flex gap-3">
-          <Field id="export-from" label="From" type="date" value={exportFrom} onChange={(e) => setExportFrom(e.target.value)} />
-          <Field id="export-to" label="To" type="date" max={today()} value={exportTo} onChange={(e) => setExportTo(e.target.value)} />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            onClick={() => {
-              setExportFrom(current.from);
-              setExportTo(today());
-            }}
-          >
-            This month
-          </Button>
-          <Button
-            onClick={() => {
-              setExportFrom(trend[0].from);
-              setExportTo(today());
-            }}
-          >
-            {span === "6" ? "Last 6 months" : "Last 12 months"}
-          </Button>
-        </div>
-        <FormMessage text={exportBad ? "Choose a start date before the end date." : ""} />
-        {exportBad ? (
-          <Button variant="primary" disabled>
-            Download
-          </Button>
-        ) : (
-          <a href={`/api/finance/export?from=${exportFrom}&to=${exportTo}`} download className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-on-accent">
-            <Icon name="down" className="size-[18px]" />
-            Download Excel
-          </a>
-        )}
+        <p className="text-[13px] text-muted">
+          One workbook for {range.mode === "all" ? "all time" : range.label}: a summary, every transaction, month by month, totals by category, your accounts and your debts. To download only some transactions, filter them on the Transactions screen and download there.
+        </p>
+        <a href={exportHref(range)} download className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-on-accent">
+          <Icon name="down" className="size-[18px]" />
+          Download {range.mode === "all" ? "everything" : range.label}
+        </a>
       </Card>
     </>
   );

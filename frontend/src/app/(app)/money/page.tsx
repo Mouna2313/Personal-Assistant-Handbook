@@ -9,8 +9,6 @@ import {
   debtTotals,
   moneyFormatter,
   moneyIcon,
-  periodOf,
-  shiftPeriod,
   spentAgainst,
   sum,
   totalsByTop,
@@ -20,16 +18,17 @@ import {
   useTransactions,
   type Transaction,
 } from "@/features/finance/api";
-import { PeriodNav, TransactionList } from "@/features/finance/transaction-list";
+import { exportHref, RangePicker, RangeSummary, useDateRange } from "@/features/finance/range-picker";
+import { TransactionList } from "@/features/finance/transaction-list";
 import { TransactionSheet } from "@/features/finance/transaction-sheet";
-import { today } from "@/lib/dates";
 
 export default function MoneyPage() {
   const { data: setup } = useFinance();
   const { data: debts = [] } = useDebts();
   const startDay = setup?.settings.monthStartDay ?? 1;
-  const [anchor, setAnchor] = useState(today());
-  const period = periodOf(anchor, startDay);
+  const dates = useDateRange(startDay);
+  const period = dates.range;
+  const isMonth = period.mode === "month";
   const { data: summary } = useSummary(period.from, period.to);
   const { data: recent = [] } = useTransactions({ from: period.from, to: period.to });
   const [sheet, setSheet] = useState<Transaction | "new" | null>(null);
@@ -48,7 +47,7 @@ export default function MoneyPage() {
   const saved = sum([income, -expense]);
   const overall = setup.budgets.find((b) => b.categoryId === null);
   const spending = totalsByTop(summary, setup.categories, "expense");
-  const isCurrent = period.to >= today();
+  const isCurrent = dates.isCurrent;
   const owing = debtTotals(debts);
   const openDebts = debts.filter((d) => !d.closedOn);
 
@@ -59,9 +58,9 @@ export default function MoneyPage() {
           <>
             <p>
               {total !== available ? `${format(total)} across all accounts. ` : ""}
-              {isCurrent ? "This month" : period.label}: {format(expense)} spent, {format(income)} received.
+              {isCurrent && isMonth ? "This month" : period.label}: {format(expense)} spent, {format(income)} received.
             </p>
-            {overall && (
+            {overall && isMonth && (
               <p>
                 {expense > overall.amount ? `${format(sum([expense, -overall.amount]))} over your budget.` : `${format(sum([overall.amount, -expense]))} left in your budget.`}
               </p>
@@ -88,18 +87,18 @@ export default function MoneyPage() {
             Add a transaction
           </Button>
 
-          <PeriodNav
-            label={period.label}
-            onPrev={() => setAnchor(shiftPeriod(period, -1, startDay).from)}
-            onNext={() => setAnchor(shiftPeriod(period, 1, startDay).from)}
-            nextDisabled={isCurrent}
-          />
+          <RangePicker state={dates} />
 
           <div className="grid grid-cols-3 gap-2.5">
             <Stat value={format(income)} label="Received" />
             <Stat value={format(expense)} label="Spent" />
             <Stat value={`${saved < 0 ? "−" : ""}${format(Math.abs(saved))}`} label={saved < 0 ? "Overspent" : "Saved"} accent />
           </div>
+          <RangeSummary range={period} summary={summary} startDay={startDay} format={format} />
+          <a href={exportHref(period)} download className="flex items-center justify-center gap-2 text-[14px] font-semibold text-accent">
+            <Icon name="down" className="size-[18px]" />
+            Download {period.mode === "all" ? "everything" : period.label} to Excel
+          </a>
 
           <Card title="Accounts" icon="wallet" aside={<Link href="/money/setup" className="font-semibold text-accent">Change</Link>}>
             <ul className="flex flex-col">
@@ -148,11 +147,11 @@ export default function MoneyPage() {
 
           <Card title="Spending by category" icon="chart" aside={period.label}>
             {spending.length === 0 ? (
-              <Empty>Nothing spent in this month yet.</Empty>
+              <Empty>Nothing spent {isMonth ? "in this month" : "in these dates"} yet.</Empty>
             ) : (
               <ul className="flex flex-col gap-3">
                 {spending.map(({ category, total: spent }) => {
-                  const budget = setup.budgets.find((b) => b.categoryId === (category?.id ?? "__none"));
+                  const budget = isMonth ? setup.budgets.find((b) => b.categoryId === (category?.id ?? "__none")) : undefined;
                   const used = budget ? spentAgainst(summary, setup.categories, budget.categoryId) : spent;
                   return (
                     <li key={category?.id ?? "none"}>
@@ -173,8 +172,8 @@ export default function MoneyPage() {
             )}
           </Card>
 
-          <Card title="Transactions" icon="swap" aside={<Link href="/money/transactions" className="font-semibold text-accent">See all</Link>}>
-            <TransactionList items={recent.slice(0, 10)} setup={setup} format={format} onOpen={setSheet} empty="No transactions in this month yet." />
+          <Card title="Transactions" icon="swap" aside={<Link href={`/money/transactions?from=${period.from}&to=${period.to}`} className="font-semibold text-accent">See all</Link>}>
+            <TransactionList items={recent.slice(0, 10)} setup={setup} format={format} onOpen={setSheet} empty={isMonth ? "No transactions in this month yet." : "No transactions in these dates."} />
           </Card>
         </>
       )}

@@ -206,13 +206,15 @@ export class FinanceController {
     return this.finance.addDebtEntry(userId, id, body);
   }
 
-  /** An Excel workbook of transactions, months, categories, accounts and debts between two dates. */
+  /** An Excel workbook (summary, transactions, months, categories, accounts, debts) for some dates and the same filters as the transaction list. */
   @Get('export')
-  async export(@UserId() userId: string, @Query() query: SummaryQueryDto, @Res() res: Response) {
-    const file = await this.exporter.workbook(userId, query.from, query.to);
+  async export(@UserId() userId: string, @Query() query: TransactionQueryDto, @Res() res: Response) {
+    const file = await this.exporter.workbook(userId, query);
+    const from = query.from ?? 'start';
+    const to = query.to ?? 'today';
     res.set({
       'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'content-disposition': `attachment; filename="daybook-money-${query.from}-to-${query.to}.xlsx"`,
+      'content-disposition': `attachment; filename="daybook-money-${from}-to-${to}.xlsx"`,
       'cache-control': 'no-store',
     });
     res.end(file);

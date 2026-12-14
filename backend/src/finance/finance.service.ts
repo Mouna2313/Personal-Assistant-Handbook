@@ -394,7 +394,7 @@ export class FinanceService {
     };
   }
 
-  async transactions(userId: string, query: TransactionQueryDto, includeDeleted = false) {
+  async transactions(userId: string, query: TransactionQueryDto, includeDeleted = false, limit = 1000) {
     let categoryIds: string[] | undefined;
     if (query.categoryId) {
       const children = await this.prisma.category.findMany({ where: { userId, parentId: query.categoryId }, select: { id: true } });
@@ -415,7 +415,7 @@ export class FinanceService {
           : {}),
       },
       orderBy: includeDeleted ? [{ deletedAt: 'desc' }] : [{ date: 'desc' }, { createdAt: 'desc' }],
-      take: includeDeleted ? 100 : 1000,
+      take: includeDeleted ? 100 : limit,
     });
     return rows.map(transactionView);
   }
